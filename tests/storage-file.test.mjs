@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('abertura direta salva e importa dados locais sem servidor', async () => {
+  globalThis.location={protocol:'file:'};
+  const values=new Map();
+  globalThis.localStorage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+  await import('../js/storage.js');
+  const store=globalThis.CifrasStorage;
+  await store.openDatabase();
+  await store.saveMusic({id:'um',title:'Teste'});
+  await store.savePlaylist({id:'lista',name:'Ensaio',order:0,items:[{id:'item1',musicId:'um'}]});
+  assert.equal((await store.listMusics())[0].title,'Teste');
+  assert.equal((await store.listPlaylists())[0].items[0].musicId,'um');
+  await store.mergeData([{id:'um',title:'Alterado'},{id:'dois',title:'Outra'}]);
+  assert.equal((await store.listMusics())[0].title,'Teste');
+  await store.savePlaylist({id:'lista',name:'Ensaio',order:2,items:[{id:'item2',musicId:'dois',preferredKey:'D'},{id:'item1',musicId:'um',preferredKey:null}]});
+  assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.musicId),['dois','um']);
+  assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.preferredKey),['D',null]);
+  assert.equal((await store.listPlaylists())[0].order,2);
+  await store.removeMusic('um');
+  assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.musicId),['dois']);
+  await store.mergeData([],[{id:'nova',name:'Culto',items:[{id:'item3',musicId:'dois',preferredKey:'G'}]}]);
+  assert.equal((await store.listPlaylists()).length,2);
+  assert.deepEqual((await store.listPlaylists()).map(playlist=>playlist.items[0].preferredKey),['D','G']);
+  await store.removePlaylist('nova');
+  assert.equal((await store.listPlaylists()).length,1);
+  await store.replaceData([{id:'tres',title:'Importada'}],{theme:'light'},[{id:'outra',name:'Evento',items:[{id:'item4',musicId:'tres',preferredKey:'F#m'}]}]);
+  assert.deepEqual((await store.listMusics()).map(item=>item.id),['tres']);
+  assert.deepEqual((await store.listPlaylists()).map(item=>item.name),['Evento']);
+  assert.equal((await store.listPlaylists())[0].items[0].preferredKey,'F#m');
+  assert.equal(await store.getSetting('theme'),'light');
+});

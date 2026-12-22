@@ -1,0 +1,46 @@
+# Bardo
+
+Aplicativo web estático para criar, editar e ler cifras. Abra `index.html` com duplo clique, sem instalação nem servidor. O arquivo JSON só é importado quando você o seleciona; ele serve para backup e transferência e não é atualizado pelo aplicativo. A versão pública começa com a Biblioteca vazia.
+
+## Abrir
+
+Abra [index.html](./index.html) diretamente. Nesse modo, os dados ficam no armazenamento local do navegador. Se quiser testar em HTTP, use o servidor opcional com Node.js:
+
+```sh
+npm run dev
+```
+
+Ou, se Python estiver instalado:
+
+```sh
+python -m http.server 8000
+```
+
+O armazenamento de `file://` e o de `localhost` são separados. Para transferir músicas entre eles, exporte e importe um backup JSON manualmente.
+O nome exibido agora é Bardo; as chaves antigas do armazenamento permanecem para preservar as músicas já salvas.
+
+## Implementado
+
+- Biblioteca com busca por título, artista, tags e trechos da letra, inclusive sem acentos, com prévia do trecho encontrado. Cada card tem botões grandes **Ler cifra** e **Editar** lado a lado; tocar no conteúdo também abre a leitura. O editor mantém criação, duplicação e exclusão.
+- Persistência local com indicação de salvamento e erro: `localStorage` ao abrir o HTML diretamente e IndexedDB em HTTP.
+- Importação de cifra em texto com seções e linhas de acordes, incluindo prévia e avisos de ambiguidade.
+- Criação pela letra colada e edição direta dos versos na folha de cifra. Acordes aparecem acima da letra, com âncoras por sílaba, inserção no cursor (Ctrl+K), arrastar e soltar e movimento por seleção de destino.
+- Transposição temporária de tom e acordes, mantendo os símbolos salvos.
+- Leitura com páginas por seção e divisão por altura da tela, ajuste de fonte, teclado e acesso direto ao editor. A quebra móvel mantém palavras inteiras e reserva espaço para a navegação inferior.
+- A página de Intro destaca o nome da música e separa os acordes instrumentais em blocos legíveis, com quebra de linha no celular.
+- No modo leitura, três botões grandes ficam na base: esquerda e direita executam a ação, e **MODO** alterna entre páginas, músicas da biblioteca na ordem visível, tom e fonte. Ao ler uma playlist, o nome dela aparece junto ao da música; avançar da última página passa para a música seguinte e voltar da primeira página abre a anterior. Toque no título para abrir os controles detalhados. Setas esquerda/direita ou Page Up/Page Down seguem o modo ativo; `M` ou espaço alterna o modo.
+- Backup integral em JSON e importação validada com opção de manter ou substituir músicas duplicadas.
+- Playlists com músicas da Biblioteca: criar, renomear, duplicar, excluir, pesquisar por trechos da letra e conferir uma prévia antes de adicionar. Os detalhes das músicas começam fechados ao entrar em Playlists; tocar numa playlist abre e tocar novamente fecha. Tocar novamente num resultado da busca fecha sua prévia. **Ler playlist** inicia pela primeira música. Segure e arraste playlists ou músicas da lista para reorganizar; no celular, use a alça ⠿ para manter a rolagem livre. As setas também mudam a ordem das músicas. A lista de playlists e a busca são recolhíveis e começam fechadas no celular.
+- Nomes de playlists não se repetem: o app numera novas listas e cópias quando necessário e avisa ao tentar renomear para um nome já usado. A leitura é a ação principal; duplicar e excluir ficam agrupados abaixo no celular.
+- Cada música da playlist pode ter um **Tom ao tocar** próprio ou usar **Original**. Mudanças de tom feitas durante a leitura da playlist são salvas nessa entrada e restauradas na próxima vez, inclusive após fechar o app. O tom original permanece indicado na leitura. O backup JSON inclui esses tons.
+- A pesquisa da Biblioteca e das Playlists é limpa ao trocar de área.
+- Temas claro e escuro.
+- Navegação compacta no celular com barra inferior na ordem Biblioteca, Playlists, Leitura e Dados. Durante a leitura, o botão ao lado de Bardo volta para a playlist quando ela estiver ativa; nas outras leituras, volta para a Biblioteca. A Leitura orienta a escolher uma música quando nenhuma está aberta.
+
+## Próximos passos
+
+O editor ainda precisa de correção manual da divisão silábica. O reconhecimento de linhas de acordes é heurístico; confira a prévia. A divisão de versos muito longos, cantores, anotações, áudio e PWA ainda não estão implementados. Não há sincronização entre dispositivos.
+
+Antes de importar um backup substituindo todos os dados, exporte os dados locais atuais. Dados do navegador podem ser apagados pelo usuário ou pelo sistema.
+
+Para colocar músicas no site online, use **Dados → Importar backup JSON** e selecione um backup salvo no seu dispositivo. O conteúdo importado fica no armazenamento local daquele navegador.

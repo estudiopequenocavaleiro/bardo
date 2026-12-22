@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171b29">
+  <title>Bardo — Biblioteca local</title>
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">♮</span><div><strong>Bardo</strong><small>Seu repertório, no seu ritmo</small></div></div>
+      <button id="mobileReaderBack" class="mobile-reader-back" type="button" aria-label="Voltar para a Biblioteca">← Biblioteca</button>
+      <nav aria-label="Navegação principal">
+        <button class="nav-item active" data-view="library">▦ <span>Biblioteca</span></button>
+        <button class="nav-item" data-view="playlists">♫ <span>Playlists</span></button>
+        <button class="nav-item" data-view="reader">▤ <span>Leitura</span></button>
+        <button class="nav-item" data-view="settings" aria-label="Dados e ajustes">⚙ <span>Dados</span></button>
+      </nav>
+      <div class="sidebar-bottom"><span id="saveStatus" role="status">Abrindo banco local…</span><small>Seus dados ficam neste navegador.</small></div>
+    </aside>
+
+    <main>
+      <header class="topbar"><div><span class="eyebrow">REPERTÓRIO PESSOAL</span><h1 id="viewTitle">Biblioteca</h1></div><div class="top-actions"><button id="themeToggle" class="icon-button" title="Alternar tema" aria-label="Alternar tema">☾</button><button id="newMusic" class="primary">+ Nova música</button></div></header>
+
+      <section id="libraryView" class="view">
+        <div class="library-toolbar"><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Buscar por título, artista ou trecho da letra" aria-label="Buscar músicas por título, artista ou letra"></label><select id="filter" aria-label="Filtrar músicas"><option value="all">Todas as músicas</option><option value="favorites">Favoritas</option></select><select id="sort" aria-label="Ordenar músicas"><option value="relevance">Relevância</option><option value="title">Título A–Z</option><option value="updated">Editadas recentemente</option></select></div>
+        <div class="section-heading"><h2>Suas músicas</h2><span id="musicCount">0 músicas</span></div>
+        <div id="musicList" class="music-grid"></div>
+        <div id="emptyLibrary" class="empty hidden"><div class="empty-icon">♫</div><h2>Seu repertório começa aqui</h2><p>Crie sua primeira música para começar.</p><div class="button-row"><button id="emptyAdd" class="primary">Criar música</button></div></div>
+      </section>
+
+      <section id="editorView" class="view hidden">
+        <div class="editor-head"><button id="backLibrary" class="quiet">← Biblioteca</button><div class="button-row"><button id="duplicateMusic">Duplicar</button><button id="deleteMusic" class="danger">Excluir</button><button id="saveMusic" class="primary">Salvar música</button></div></div>
+        <div class="editor-layout"><div class="editor-main"><div class="panel identity-panel"><label class="title-label">Nome da música <input id="titleInput" maxlength="150" placeholder="Dê um nome à música"></label><div class="identity-row"><label>Artista original <input id="artistInput" maxlength="150" placeholder="Artista ou intérprete"></label><label>Tom original <select id="keyInput"></select></label><label class="check"><input id="favoriteInput" type="checkbox"> Favorita</label></div><details class="more-fields"><summary>Mais informações</summary><div class="field-grid"><label>Estilo / gêneros <input id="genresInput" placeholder="Ex.: pop, louvor"></label><label>Tags <input id="tagsInput" placeholder="Separadas por vírgula"></label><label>BPM <input id="bpmInput" type="number" min="1" max="400" placeholder="Opcional"></label></div></details></div>
+        <div id="quickStart" class="panel quick-start"><span class="eyebrow">COMEÇAR</span><h2>Cole ou escreva a letra</h2><p class="helper">Cada linha vira um verso. Use [Refrão] ou outro título entre colchetes para criar seções.</p><textarea id="quickLyrics" rows="8" placeholder="[Primeira Parte]&#10;Quando chega a manhã&#10;A cidade volta a cantar"></textarea><div class="button-row"><button id="createFromLyrics" class="primary">Criar cifra a partir da letra</button><button id="quickImport" type="button">Já tenho acordes</button></div></div>
+        <div class="panel composer-panel"><div class="section-heading"><div><span class="eyebrow">CIFRA</span><h2>Letra e acordes</h2></div><button id="showImport">Importar texto cifrado</button></div><p class="helper">Escreva direto nos versos. Toque no + para inserir um acorde. Arraste um acorde para outra sílaba ou verso; toque nele para editar. Ctrl+K insere na posição do cursor.</p><div id="sectionsEditor"></div><button id="addSection">+ Nova seção</button></div></div>
+        <aside class="editor-side"><div class="panel"><span class="eyebrow">PRÉVIA</span><h2>Tom de leitura</h2><div class="transpose-controls"><button id="transposeDown" aria-label="Descer semitom">−</button><strong id="currentKey">—</strong><button id="transposeUp" aria-label="Subir semitom">+</button></div><p class="helper">A transposição não altera os acordes salvos.</p><button id="openReader" class="primary wide">Abrir modo leitura →</button></div><div class="panel"><h3>Dicas rápidas</h3><p class="helper">Use a importação para reconhecer seções e linhas de acordes. Confira a prévia antes de aplicar.</p><p class="helper">Desfazer: Ctrl+Z no editor de acordes. Refazer: Ctrl+Y.</p></div></aside></div>
+      </section>
+
+      <section id="readerView" class="view hidden"><div class="reader-bar"><button id="readerMenuToggle" class="reader-menu-toggle" aria-expanded="false" aria-controls="readerMenuPanel"><span class="reader-title"><strong id="readerTitle">—</strong><small id="readerPageMeta">—</small></span><span id="readerMenuChevron" aria-hidden="true">⌄</span></button><div id="readerMenuPanel" class="reader-menu-panel hidden"><div class="reader-menu-context"><span id="readerArtist"></span><span>Toque no título para fechar</span></div><div class="reader-actions"><button id="readerBack">← Biblioteca</button><button id="readerEdit" title="Editar música">✎ Editar</button><button id="readerDown" title="Descer semitom">− Tom</button><strong id="readerKey">—</strong><button id="readerUp" title="Subir semitom">+ Tom</button><span id="readerOriginalKey" class="reader-original-key">Original: —</span><button id="readerUseOriginal" title="Voltar ao tom original">Original</button><button id="fontDown" title="Diminuir fonte">A−</button><button id="fontUp" title="Aumentar fonte">A+</button><button id="fullScreen" title="Tela cheia">⛶</button></div></div></div><div id="readerPage" class="reader-page" tabindex="0"></div><div id="readerTransport" class="reader-transport"><button id="transportLeft" class="transport-side" aria-label="Ação anterior">← Página</button><button id="transportMode" class="transport-mode" aria-label="Alternar modo"><small>MODO</small><strong id="readerModeLabel">Páginas</strong></button><button id="transportRight" class="transport-side" aria-label="Próxima ação">Página →</button></div></section>
+
+      <section id="playlistsView" class="view hidden">
+        <div class="playlist-heading"><div><span class="eyebrow">REPERTÓRIOS</span><h2>Playlists</h2><p class="helper">Organize músicas já salvas na Biblioteca para ensaios e apresentações.</p></div><button id="createPlaylist" class="primary">+ Nova playlist</button></div>
+        <div class="playlist-layout">
+          <aside class="panel playlist-collection"><details id="playlistPicker"><summary><strong>Suas playlists</strong><span id="playlistListCount" class="helper">0 playlists</span></summary><div id="playlistList"></div><p id="playlistListEmpty" class="helper">Nenhuma playlist criada.</p></details></aside>
+          <div id="playlistPlaceholder" class="panel playlist-placeholder"><div class="empty-icon">♫</div><h2>Monte seu repertório</h2><p class="helper">Crie uma playlist e escolha músicas da Biblioteca.</p></div>
+          <div id="playlistDetail" class="panel hidden">
+            <div class="playlist-detail-head"><label>Nome da playlist <input id="playlistNameInput" maxlength="100" placeholder="Nome da playlist" aria-describedby="playlistNameError"><span id="playlistNameError" class="playlist-name-error" role="alert"></span></label></div>
+            <p id="playlistSummary" class="helper"></p>
+            <div class="playlist-main-actions"><button id="readPlaylist" class="primary">▶ Ler playlist</button><button id="duplicatePlaylist">⧉ Duplicar</button><button id="deletePlaylist" class="danger" aria-label="Excluir playlist">Excluir</button></div>
+            <details id="playlistSearchPanel" class="playlist-search-panel"><summary><strong>Buscar e adicionar músicas</strong></summary><div class="playlist-add"><label>Buscar na Biblioteca <input id="playlistMusicSearch" type="search" placeholder="Título, artista ou trecho da letra"></label><p id="playlistSearchCount" class="helper" aria-live="polite"></p><div id="playlistSearchResults" class="playlist-search-results"></div><div id="playlistMusicPreview" class="playlist-music-preview hidden"></div></div></details>
+            <div class="section-heading"><h3>Ordem de apresentação</h3></div><div id="playlistItems"></div><p id="playlistItemsEmpty" class="helper">Adicione a primeira música para começar. Abra “Buscar e adicionar músicas” acima.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="settingsView" class="view hidden"><div class="settings-layout"><div class="panel"><span class="eyebrow">BACKUP</span><h2>Seus dados</h2><p>O repertório é salvo neste navegador. Exporte um backup para guardá-lo ou transferi-lo para outro dispositivo.</p><div class="button-row"><button id="exportBackup" class="primary">Exportar backup JSON</button><label class="file-button">Importar backup JSON<input id="importFile" type="file" accept="application/json,.json" hidden></label></div><p id="lastBackup" class="helper"></p></div><div class="panel"><span class="eyebrow">APARÊNCIA</span><h2>Tema</h2><select id="themeSelect"><option value="dark">Escuro</option><option value="light">Claro</option></select></div><div class="panel"><h2>Armazenamento local</h2><p class="helper">Limpar dados do site ou trocar de navegador pode apagar suas músicas. Ao usar o Bardo em outro endereço, importe seu backup JSON manualmente.</p><button id="requestPersistence">Solicitar armazenamento persistente</button><p id="persistenceStatus" class="helper"></p></div><footer class="app-signature">Um app de <strong>Estúdio Pequeno Cavaleiro</strong></footer></div></section>
+    </main>
+  </div>
+
+  <dialog id="importDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>Importar cifra</h2><button aria-label="Fechar">×</button></div><p class="helper">Cole letras e acordes em linhas alternadas. Cabeçalhos como [Refrão] criam seções.</p><textarea id="importText" rows="10" placeholder="[Primeira Parte]&#10;C           Am&#10;Quando chega a noite"></textarea><button id="previewImport" type="button">Analisar texto</button><div id="importPreview"></div><div class="dialog-actions"><button value="cancel">Cancelar</button><button id="applyImport" type="button" class="primary" disabled>Aplicar ao editor</button></div></form></dialog>
+  <dialog id="chordDialog"><form method="dialog" class="dialog-content small"><div class="dialog-head"><h2>Acorde</h2><button aria-label="Fechar">×</button></div><p id="chordLocation" class="helper"></p><label>Símbolo <input id="chordInput" autocomplete="off" placeholder="Ex.: F#m7"></label><div id="chordSuggestions" class="suggestions"></div><label>Mover para <select id="chordDestination"></select></label><div class="dialog-actions"><button id="removeChord" type="button" class="danger">Remover</button><button id="moveChord" type="button">Mover</button><button value="cancel">Cancelar</button><button id="applyChord" type="button" class="primary">Aplicar</button></div></form></dialog>
+  <dialog id="backupDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>Prévia do backup</h2><button aria-label="Fechar">×</button></div><div id="backupPreview"></div><label>Ao encontrar a mesma música <select id="duplicateChoice"><option value="keep">Manter a existente</option><option value="replace">Substituir pela importada</option></select></label><label class="check"><input id="replaceAll" type="checkbox"> Substituir todos os dados locais</label><p class="helper">Antes de substituir, exporte um backup dos dados atuais.</p><div class="dialog-actions"><button value="cancel">Cancelar</button><button id="applyBackup" type="button" class="primary">Importar</button></div></form></dialog>
+  <script src="./js/music.js"></script>
+  <script src="./js/storage.js"></script>
+  <script src="./js/search.js"></script>
+  <script src="./js/order.js"></script>
+  <script src="./js/playlist-names.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

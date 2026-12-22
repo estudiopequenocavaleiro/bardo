@@ -1,0 +1,9 @@
+node_modules/
+*.log
+backups/
+*-backup-*.json
+examples/
+js/example-data.js
+scripts/
+tests/examples.test.mjs
+especificacao_app_cifras.md
