@@ -2,6 +2,10 @@
 
 Aplicativo web estático para criar, editar e ler cifras. Abra `index.html` com duplo clique, sem instalação nem servidor. O arquivo JSON só é importado quando você o seleciona; ele serve para backup e transferência e não é atualizado pelo aplicativo. A versão pública começa com a Biblioteca vazia.
 
+## Online
+
+Acesse [Bardo no GitHub Pages](https://estudiopequenocavaleiro.github.io/bardo/). Para testar com músicas, abra **Dados → Importar backup JSON** e selecione o arquivo no seu dispositivo. Os dados importados ficam naquele navegador e podem ser exportados novamente em **Dados**.
+
 ## Abrir
 
 Abra [index.html](./index.html) diretamente. Nesse modo, os dados ficam no armazenamento local do navegador. Se quiser testar em HTTP, use o servidor opcional com Node.js:
