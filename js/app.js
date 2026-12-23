@@ -9,16 +9,16 @@ const $ = id => document.getElementById(id);
 const el = (tag, className = '', value = '') => { const node=document.createElement(tag); if(className) node.className=className; if(value) node.textContent=value; return node; };
 const state = { musics: [], playlists:[], selectedPlaylistId:null, selectedSearchMusicId:null, activePlaylistId:null, playlistItemIndex:0, libraryOrder:[], draft: null, view:'library', previousView:'library', readerMode:'page', semitones:0, dirty:false, undo:[], redo:[], pages:[], page:0, fontSize:24, parsed:null, backup:null, settings:{theme:'dark'} };
 const clone = value => structuredClone(value);
-let pendingPlaylistKeySave=Promise.resolve();
+let pendingPlaylistPreferenceSave=Promise.resolve();
 const normalizedShift=value=>((value%12)+12)%12;
 function playlistShift(item,music){
   return targetKeyShift(music?.originalKey,item?.preferredKey);
 }
-function queuePlaylistKeySave(playlist){
+function queuePlaylistPreferenceSave(playlist){
   playlist.updatedAt=now();
   const snapshot=clone(playlist);
-  pendingPlaylistKeySave=pendingPlaylistKeySave.catch(()=>{}).then(()=>savePlaylist(snapshot));
-  pendingPlaylistKeySave.then(()=>status('Tom da playlist salvo'),error=>status('Erro ao salvar tom: '+error.message,true));
+  pendingPlaylistPreferenceSave=pendingPlaylistPreferenceSave.catch(()=>{}).then(()=>savePlaylist(snapshot));
+  pendingPlaylistPreferenceSave.then(()=>status('Preferência da playlist salva'),error=>status('Erro ao salvar playlist: '+error.message,true));
 }
 
 function status(message, error=false) { $('saveStatus').textContent=message; $('saveStatus').style.color=error?'var(--danger)':''; }
@@ -49,7 +49,7 @@ function setTheme(theme) { state.settings.theme=theme; document.documentElement.
 function labelKey(key) { return key || 'Indefinido'; }
 
 async function refresh() {
-  await pendingPlaylistKeySave.catch(()=>{});
+  await pendingPlaylistPreferenceSave.catch(()=>{});
   [state.musics,state.playlists]=await Promise.all([listMusics(),listPlaylists()]);
   const missing=state.playlists.filter(playlist=>!Number.isFinite(playlist.order)).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   let next=Math.max(-1,...state.playlists.filter(playlist=>Number.isFinite(playlist.order)).map(playlist=>playlist.order))+1;
@@ -163,7 +163,7 @@ function renderPlaylists(){
 function showPlaylistNameError(message){$('playlistNameError').textContent=message;$('playlistNameInput').setAttribute('aria-invalid',String(Boolean(message)));}
 async function persistPlaylist(playlist){
   playlist.updatedAt=now();
-  try{await pendingPlaylistKeySave.catch(()=>{});await savePlaylist(playlist);await refresh();status('Playlist salva neste navegador');}
+  try{await pendingPlaylistPreferenceSave.catch(()=>{});await savePlaylist(playlist);await refresh();status('Playlist salva neste navegador');}
   catch(error){status('Erro ao salvar playlist: '+error.message,true);await refresh();}
 }
 function movePlaylistItem(index,delta){
@@ -185,7 +185,7 @@ async function reorderPlaylists(sourceId,targetId,after){
   state.playlists=reordered;
   const changed=state.playlists.map((playlist,index)=>({...playlist,order:index,updatedAt:now()}));
   state.playlists=changed;renderPlaylists();
-  try{await pendingPlaylistKeySave.catch(()=>{});for(const playlist of changed)await savePlaylist(playlist);await refresh();status('Ordem das playlists salva');}
+  try{await pendingPlaylistPreferenceSave.catch(()=>{});for(const playlist of changed)await savePlaylist(playlist);await refresh();status('Ordem das playlists salva');}
   catch(error){status('Erro ao ordenar playlists: '+error.message,true);await refresh();}
 }
 function enableHoldDrag(container,itemSelector,onDrop){
@@ -235,6 +235,7 @@ function editMusic(id,destination='editor',preserveReaderMode=false,sourceView='
   const source=state.musics.find(music=>music.id===id);
   state.draft=source?clone(source):newMusic();
   state.semitones=sourceView==='playlists'?playlistShift(activePlaylist()?.items[state.playlistItemIndex],state.draft):0;
+  if(sourceView==='playlists')state.fontSize=playlistFontSize(activePlaylist());
   state.dirty=false; state.undo=[]; state.redo=[];
   $('titleInput').value=state.draft.title; $('artistInput').value=state.draft.originalArtist; $('keyInput').value=state.draft.originalKey;
   $('genresInput').value=state.draft.genres.join(', '); $('tagsInput').value=state.draft.tags.join(', ');
@@ -425,10 +426,19 @@ function setSemitones(value) {
     const playlist=activePlaylist(),item=playlist?.items[state.playlistItemIndex];
     if(item?.musicId===state.draft?.id&&state.draft.originalKey){
       const shift=normalizedShift(value),preferredKey=shift?shiftKey(state.draft.originalKey,shift):null;
-      if(item.preferredKey!==preferredKey){item.preferredKey=preferredKey;queuePlaylistKeySave(playlist);}
+      if(item.preferredKey!==preferredKey){item.preferredKey=preferredKey;queuePlaylistPreferenceSave(playlist);}
     }
     renderReader();
   }
+}
+function playlistFontSize(playlist){return Number.isInteger(playlist?.fontSize)&&playlist.fontSize>=16&&playlist.fontSize<=40?playlist.fontSize:24;}
+function setFontSize(value){
+  const fontSize=Math.max(16,Math.min(40,value));
+  if(fontSize===state.fontSize)return;
+  state.fontSize=fontSize;
+  const playlist=state.view==='reader'?activePlaylist():null;
+  if(playlist){playlist.fontSize=fontSize;queuePlaylistPreferenceSave(playlist);}
+  renderReader();
 }
 const READER_MODES=['page','music','key','font'];
 function setReaderMenu(expanded){
@@ -470,7 +480,7 @@ function transportAction(delta){
     changeReaderMusic(delta);
   }
   else if(state.readerMode==='key')setSemitones(state.semitones+delta);
-  else if(state.readerMode==='font'){state.fontSize=Math.max(16,Math.min(40,state.fontSize+2*delta));renderReader();}
+  else if(state.readerMode==='font')setFontSize(state.fontSize+2*delta);
 }
 function changeReaderMusic(delta,lastPage=false){
   const order=readerMusicOrder(),index=readerMusicIndex(order),next=order[index+delta];
@@ -566,6 +576,7 @@ function validBackup(data){
   const playlistIds=new Set();
   for(const playlist of data.data.playlists){
     if(!playlist||typeof playlist.id!=='string'||typeof playlist.name!=='string'||!Array.isArray(playlist.items)||playlistIds.has(playlist.id))throw new Error('Playlist inválida ou ID duplicado.');
+    if(playlist.fontSize!==undefined&&(!Number.isInteger(playlist.fontSize)||playlist.fontSize<16||playlist.fontSize>40))throw new Error('Tamanho de fonte inválido na playlist.');
     playlistIds.add(playlist.id);
     for(const item of playlist.items)if(!item||typeof item.id!=='string'||typeof item.musicId!=='string'||!ids.has(item.musicId)||item.preferredKey!=null&&(typeof item.preferredKey!=='string'||keyIndex(item.preferredKey)===null))throw new Error('Playlist contém música ou tom inválido.');
   }
@@ -603,7 +614,7 @@ function bind(){
     const button=$('duplicatePlaylist');button.disabled=true;
     try{const copy={...clone(playlist),id:makeId(),name:availableName(playlist.name+' (cópia)',state.playlists),order:nextPlaylistOrder(),createdAt:now(),updatedAt:now(),items:playlist.items.map(item=>({...item,id:makeId()}))};state.selectedPlaylistId=copy.id;await persistPlaylist(copy);}finally{button.disabled=false;}
   };
-  $('deletePlaylist').onclick=async()=>{const playlist=selectedPlaylist();if(!playlist||!confirm(`Excluir playlist “${playlist.name}”?`))return;try{await pendingPlaylistKeySave.catch(()=>{});await removePlaylist(playlist.id);if(state.activePlaylistId===playlist.id)state.activePlaylistId=null;state.selectedPlaylistId=null;await refresh();status('Playlist excluída');}catch(error){status('Erro ao excluir playlist: '+error.message,true);}};
+  $('deletePlaylist').onclick=async()=>{const playlist=selectedPlaylist();if(!playlist||!confirm(`Excluir playlist “${playlist.name}”?`))return;try{await pendingPlaylistPreferenceSave.catch(()=>{});await removePlaylist(playlist.id);if(state.activePlaylistId===playlist.id)state.activePlaylistId=null;state.selectedPlaylistId=null;await refresh();status('Playlist excluída');}catch(error){status('Erro ao excluir playlist: '+error.message,true);}};
   $('playlistMusicSearch').oninput=()=>{state.selectedSearchMusicId=null;renderPlaylistMusicSearch();};
   $('readPlaylist').onclick=()=>openPlaylistItem(0);
   enableHoldDrag($('playlistList'),'.playlist-choice',reorderPlaylists);
@@ -613,7 +624,7 @@ function bind(){
   $('addSection').onclick=()=>{remember();state.draft.sections.push({id:makeId(),title:'Nova seção',lines:[{id:makeId(),text:'',chords:[]}]});renderSections();};
   $('quickImport').onclick=()=>$('importDialog').showModal();
   $('createFromLyrics').onclick=()=>{const source=$('quickLyrics').value.trim();if(!source){$('quickLyrics').focus();return;}remember();state.draft.sections=parseCifra(source).sections;renderSections();};
-  $('deleteMusic').onclick=async()=>{if(!state.musics.some(m=>m.id===state.draft.id))return;if(!confirm(`Excluir “${state.draft.title}”?`))return;try{await pendingPlaylistKeySave.catch(()=>{});await removeMusic(state.draft.id);state.dirty=false;await refresh();show('library');status('Música excluída');}catch(error){status(error.message,true);}};
+  $('deleteMusic').onclick=async()=>{if(!state.musics.some(m=>m.id===state.draft.id))return;if(!confirm(`Excluir “${state.draft.title}”?`))return;try{await pendingPlaylistPreferenceSave.catch(()=>{});await removeMusic(state.draft.id);state.dirty=false;await refresh();show('library');status('Música excluída');}catch(error){status(error.message,true);}};
   $('duplicateMusic').onclick=()=>{const copy=clone(state.draft);copy.id=makeId();copy.title+=' (cópia)';copy.createdAt=now();copy.sections.forEach(section=>{section.id=makeId();section.lines.forEach(line=>{line.id=makeId();line.chords.forEach(chord=>chord.id=makeId());});});state.draft=copy;state.dirty=true;$('titleInput').value=copy.title;status('Cópia ainda não salva');};
   $('transposeDown').onclick=$('readerDown').onclick=()=>setSemitones(state.semitones-1);$('transposeUp').onclick=$('readerUp').onclick=()=>setSemitones(state.semitones+1);
   $('readerUseOriginal').onclick=()=>setSemitones(0);
@@ -621,7 +632,7 @@ function bind(){
   $('readerEdit').onclick=()=>{renderSections();show('editor');};
   $('readerMenuToggle').onclick=()=>setReaderMenu($('readerMenuPanel').classList.contains('hidden'));
   $('transportLeft').onclick=()=>transportAction(-1);$('transportRight').onclick=()=>transportAction(1);$('transportMode').onclick=cycleReaderMode;
-  $('fontDown').onclick=()=>{state.fontSize=Math.max(16,state.fontSize-2);renderReader();};$('fontUp').onclick=()=>{state.fontSize=Math.min(40,state.fontSize+2);renderReader();};
+  $('fontDown').onclick=()=>setFontSize(state.fontSize-2);$('fontUp').onclick=()=>setFontSize(state.fontSize+2);
   $('fullScreen').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('readerView').requestFullscreen?.();
   $('showImport').onclick=()=>{$('importDialog').showModal();};
   $('previewImport').onclick=()=>{state.parsed=parseCifra($('importText').value);const preview=$('importPreview');preview.replaceChildren();for(const section of state.parsed.sections){preview.append(el('strong','',`[${section.title}]`));for(const line of section.lines)preview.append(el('div','preview-line',(line.chords.map(c=>c.symbol).join('  ')||'')+'\n'+line.text));}for(const warning of state.parsed.warnings)preview.append(el('p','warning',warning));$('applyImport').disabled=false;};
@@ -630,7 +641,7 @@ function bind(){
   $('moveChord').onclick=moveChord;
   $('exportBackup').onclick=exportBackup;
   $('importFile').onchange=async event=>{const file=event.target.files[0];if(!file)return;try{if(file.size>25_000_000)throw new Error('Arquivo grande demais (máximo 25 MB).');state.backup=validBackup(JSON.parse(await file.text()));const duplicates=state.backup.data.musics.filter(m=>state.musics.some(x=>x.id===m.id)).length,playlistCount=state.backup.data.playlists.length;$('backupPreview').textContent=`${state.backup.data.musics.length} músicas e ${playlistCount} ${playlistCount===1?'playlist':'playlists'} no arquivo; ${duplicates} músicas com ID já existente. Exportado em ${new Date(state.backup.exportedAt).toLocaleString('pt-BR')}.`;$('backupDialog').showModal();}catch(error){alert('Não foi possível importar: '+error.message);}finally{event.target.value='';}};
-  $('applyBackup').onclick=async()=>{if(!state.backup)return;try{await pendingPlaylistKeySave.catch(()=>{});if($('replaceAll').checked){if(!confirm('Substituir TODOS os dados locais? Esta ação não pode ser desfeita sem backup.'))return;await replaceData(state.backup.data.musics,state.backup.data.settings,state.backup.data.playlists);state.settings=state.backup.data.settings;setTheme(state.settings.theme||'dark');}else await mergeData(state.backup.data.musics,state.backup.data.playlists,$('duplicateChoice').value==='replace');await refresh();updateBackupDate();$('backupDialog').close();state.dirty=false;status('Backup importado');show('library');}catch(error){status('Erro na importação: '+error.message,true);alert('Importação não concluída: '+error.message);}};
+  $('applyBackup').onclick=async()=>{if(!state.backup)return;try{await pendingPlaylistPreferenceSave.catch(()=>{});if($('replaceAll').checked){if(!confirm('Substituir TODOS os dados locais? Esta ação não pode ser desfeita sem backup.'))return;await replaceData(state.backup.data.musics,state.backup.data.settings,state.backup.data.playlists);state.settings=state.backup.data.settings;setTheme(state.settings.theme||'dark');}else await mergeData(state.backup.data.musics,state.backup.data.playlists,$('duplicateChoice').value==='replace');await refresh();updateBackupDate();$('backupDialog').close();state.dirty=false;status('Backup importado');show('library');}catch(error){status('Erro na importação: '+error.message,true);alert('Importação não concluída: '+error.message);}};
   $('themeToggle').onclick=()=>{$('themeSelect').value=state.settings.theme==='dark'?'light':'dark';$('themeSelect').dispatchEvent(new Event('change'));};
   $('themeSelect').onchange=async()=>{setTheme($('themeSelect').value);try{await setSetting('theme',state.settings.theme);}catch(error){status(error.message,true);}};
   $('requestPersistence').onclick=async()=>{const result=await navigator.storage?.persist?.();$('persistenceStatus').textContent=result?'Armazenamento persistente concedido.':'O navegador não concedeu armazenamento persistente.';};

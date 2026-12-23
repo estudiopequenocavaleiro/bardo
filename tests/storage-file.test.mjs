@@ -14,10 +14,11 @@ test('abertura direta salva e importa dados locais sem servidor', async () => {
   assert.equal((await store.listPlaylists())[0].items[0].musicId,'um');
   await store.mergeData([{id:'um',title:'Alterado'},{id:'dois',title:'Outra'}]);
   assert.equal((await store.listMusics())[0].title,'Teste');
-  await store.savePlaylist({id:'lista',name:'Ensaio',order:2,items:[{id:'item2',musicId:'dois',preferredKey:'D'},{id:'item1',musicId:'um',preferredKey:null}]});
+  await store.savePlaylist({id:'lista',name:'Ensaio',order:2,fontSize:30,items:[{id:'item2',musicId:'dois',preferredKey:'D'},{id:'item1',musicId:'um',preferredKey:null}]});
   assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.musicId),['dois','um']);
   assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.preferredKey),['D',null]);
   assert.equal((await store.listPlaylists())[0].order,2);
+  assert.equal((await store.listPlaylists())[0].fontSize,30);
   await store.removeMusic('um');
   assert.deepEqual((await store.listPlaylists())[0].items.map(item=>item.musicId),['dois']);
   await store.mergeData([],[{id:'nova',name:'Culto',items:[{id:'item3',musicId:'dois',preferredKey:'G'}]}]);
