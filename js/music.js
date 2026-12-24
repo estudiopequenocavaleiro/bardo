@@ -10,7 +10,7 @@ const makeId = () => crypto.randomUUID?.() || 'id-'+Array.from(crypto.getRandomV
 const now = () => new Date().toISOString();
 function newMusic() {
   const time = now();
-  return { id: makeId(), title: '', originalArtist: '', originalKey: '', genres: [], tags: [], bpm: null, favorite: false, createdAt: time, updatedAt: time, sections: [{ id: makeId(), title: 'Primeira Parte', lines: [{ id: makeId(), text: '', chords: [] }] }] };
+  return { id: makeId(), title: '', originalArtist: '', originalKey: '', genres: [], tags: [], bpm: null, favorite: false, singerKeys: [], createdAt: time, updatedAt: time, sections: [{ id: makeId(), title: 'Primeira Parte', lines: [{ id: makeId(), text: '', chords: [] }] }] };
 }
 function keyIndex(key) { if (!key) return null; const minor = key.endsWith('m'); return (NOTE_INDEX[minor ? key.slice(0,-1) : key] ?? null); }
 function targetKeyShift(originalKey,preferredKey) { const original=keyIndex(originalKey),target=keyIndex(preferredKey);return original===null||target===null?0:(target-original+12)%12; }

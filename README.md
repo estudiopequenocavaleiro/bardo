@@ -33,10 +33,12 @@ O nome exibido agora é Bardo; as chaves antigas do armazenamento permanecem par
 - Leitura com páginas por seção e divisão por altura da tela, ajuste de fonte, teclado e acesso direto ao editor. A quebra móvel mantém palavras inteiras e reserva espaço para a navegação inferior.
 - A página de Intro destaca o nome da música e separa os acordes instrumentais em blocos legíveis, com quebra de linha no celular.
 - No modo leitura, três botões grandes ficam na base: esquerda e direita executam a ação, e **MODO** alterna entre páginas, músicas da biblioteca na ordem visível, tom e fonte. Ao ler uma playlist, o nome dela aparece junto ao da música; avançar da última página passa para a música seguinte e voltar da primeira página abre a anterior. Toque no título para abrir os controles detalhados. Setas esquerda/direita ou Page Up/Page Down seguem o modo ativo; `M` ou espaço alterna o modo.
+- Ao lado do ícone de edição, o botão de rolagem alterna entre páginas e leitura contínua de todas as seções. No modo contínuo, os botões inferiores sobem ou descem pela tela e, nas extremidades de uma playlist, passam para a música anterior ou seguinte. A preferência fica salva neste navegador e entra no backup JSON.
 - Backup integral em JSON e importação validada com opção de manter ou substituir músicas duplicadas.
 - Playlists com músicas da Biblioteca: criar, renomear, duplicar, excluir, pesquisar por trechos da letra e conferir uma prévia antes de adicionar. Os detalhes das músicas começam fechados ao entrar em Playlists; tocar numa playlist abre e tocar novamente fecha. Tocar novamente num resultado da busca fecha sua prévia. **Ler playlist** inicia pela primeira música. Segure e arraste playlists ou músicas da lista para reorganizar; no celular, use a alça ⠿ para manter a rolagem livre. As setas também mudam a ordem das músicas. A lista de playlists e a busca são recolhíveis e começam fechadas no celular.
 - Nomes de playlists não se repetem: o app numera novas listas e cópias quando necessário e avisa ao tentar renomear para um nome já usado. A leitura é a ação principal; duplicar e excluir ficam agrupados abaixo no celular.
 - Cada música da playlist pode ter um **Tom ao tocar** próprio ou usar **Original**. Mudanças de tom feitas durante a leitura da playlist são salvas nessa entrada e restauradas na próxima vez, inclusive após fechar o app. O tom original permanece indicado na leitura. O backup JSON inclui esses tons.
+- Em **Tons por cantor**, cada música pode guardar vários cantores e seus tons. Escolher **Cantor da playlist** aplica essa voz e seus tons a todas as músicas da lista; cada música também pode ter um cantor ou tom próprio. A caixa mostra **Misto** quando os cantores são diferentes e volta ao nome comum quando todos coincidem. Um cantor sem tom cadastrado aparece em vermelho. O backup JSON inclui esses cadastros e escolhas.
 - O tamanho da fonte escolhido durante a leitura é salvo por playlist. Ele vale para todas as músicas da lista, volta ao reabri-la e acompanha o backup JSON.
 - A pesquisa da Biblioteca e das Playlists é limpa ao trocar de área.
 - Temas claro e escuro.
@@ -44,7 +46,7 @@ O nome exibido agora é Bardo; as chaves antigas do armazenamento permanecem par
 
 ## Próximos passos
 
-O editor ainda precisa de correção manual da divisão silábica. O reconhecimento de linhas de acordes é heurístico; confira a prévia. A divisão de versos muito longos, cantores, anotações, áudio e PWA ainda não estão implementados. Não há sincronização entre dispositivos.
+O editor ainda precisa de correção manual da divisão silábica. O reconhecimento de linhas de acordes é heurístico; confira a prévia. A divisão de versos muito longos, anotações, áudio e PWA ainda não estão implementados. Não há sincronização entre dispositivos.
 
 Antes de importar um backup substituindo todos os dados, exporte os dados locais atuais. Dados do navegador podem ser apagados pelo usuário ou pelo sistema.
 
