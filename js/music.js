@@ -38,14 +38,30 @@ function harmonicChords(key) {
 }
 
 function isChordToken(token) { const match = token.match(CHORD); return Boolean(match && VALID_SUFFIX.test(match[2])); }
+function chordToken(token) {
+  if(/^\((?:riff|solo)\)$/i.test(token)||/^[()]+$/.test(token))return '';
+  let value=token;
+  while(value&&!isChordToken(value)&&(value.startsWith('(')||value.endsWith(')'))){
+    if(value.startsWith('('))value=value.slice(1);
+    else value=value.slice(0,-1);
+  }
+  return isChordToken(value)?value:null;
+}
 function detectChordLine(line, nextLine = '') {
   const tokens = [...line.matchAll(/\S+/g)];
   if (!tokens.length) return false;
-  const count = tokens.filter(match => isChordToken(match[0])).length;
-  return count === tokens.length && (tokens.length > 1 || /[#bm0-9/()+°]/.test(tokens[0][0]) || (nextLine.trim() && /^[A-G](?:#|b)?$/.test(tokens[0][0])));
+  const parsed=tokens.map(match=>chordToken(match[0])),count=parsed.filter(Boolean).length;
+  return count>0&&parsed.every(value=>value!==null)&&(tokens.length>1 || /[#bm0-9/()+°]/.test(tokens[0][0]) || (nextLine.trim() && /^[A-G](?:#|b)?$/.test(tokens[0][0])));
 }
 function makeLine(text, chordLine = '') {
-  const chords = [...chordLine.matchAll(/\S+/g)].map(match => ({ id: makeId(), offset: Math.min(match.index, text.length), symbol: match[0] }));
+  let tail=0;
+  const chords = [...chordLine.matchAll(/\S+/g)].flatMap(match => {
+    const symbol=chordToken(match[0]);if(!symbol)return [];
+    let offset=Math.min(match.index,text.length);
+    if(text.trim()&&match.index>=text.length){tail=Math.max(tail+3,Math.min(match.index-text.length,24));offset=text.length+tail;}
+    return [{ id: makeId(), offset, symbol }];
+  });
+  if(text.trim()&&tail)text=text.padEnd(text.length+tail+1,' ');
   return { id: makeId(), text, chords };
 }
 function parseCifra(source) {
@@ -56,14 +72,17 @@ function parseCifra(source) {
   let pendingChord = '';
   for (let i=0;i<lines.length;i++) {
     const line = lines[i];
-    const heading = line.trim().match(/^\[([^\]]+)\](?:\s+(.+))?$/);
+    const heading = line.trim().match(/^\[([^\]]+)\](?:\s*(.+))?$/);
     if (heading) {
       if (pendingChord) { section.lines.push(makeLine('',pendingChord)); pendingChord=''; }
       if (section.lines.length) sections.push(section);
       section = { id: makeId(), title: heading[1].trim(), lines: [] };
-      if(heading[2]){
-        if(detectChordLine(heading[2],lines[i+1]||''))pendingChord=heading[2];
-        else section.lines.push(makeLine(heading[2]));
+      let rest=heading[2]?.trim()||'';
+      const repeat=rest.match(/^\(?([2-9]\d?)\s*[x×]\)?(?=\s|$)/i);
+      if(repeat){section.repeatCount=Number(repeat[1]);rest=rest.slice(repeat[0].length).trim();}
+      if(rest){
+        if(detectChordLine(rest,lines[i+1]||''))pendingChord=rest;
+        else section.lines.push(makeLine(rest));
       }
     } else if (detectChordLine(line,lines[i+1]||'')) {
       if (pendingChord) section.lines.push(makeLine('',pendingChord));
@@ -72,7 +91,7 @@ function parseCifra(source) {
       if (pendingChord) { section.lines.push(makeLine('',pendingChord)); pendingChord=''; }
       if (section.lines.length && section.lines.at(-1).text !== '') section.lines.push(makeLine(''));
     } else {
-      if (/^[A-G](?:#|b)?(?:m|\d|\/)/.test(line.trim()) && !pendingChord) warnings.push(`Linha ${i+1}: confira se é letra ou acordes.`);
+      if (/^\s*[A-G](?:#|b)?(?:m|\d|\/)[^\s]*\s{2,}/.test(line) && !pendingChord) warnings.push(`Linha ${i+1}: confira se é letra ou acordes.`);
       section.lines.push(makeLine(line,pendingChord)); pendingChord='';
     }
   }
@@ -91,7 +110,9 @@ function syllableOffsets(text) {
       if (/[aeiouáéíóúâêôãõàü]/i.test(value[i-1]) && /[^aeiouáéíóúâêôãõàü]/i.test(value[i]) && /[aeiouáéíóúâêôãõàü]/i.test(value[i+1])) offsets.add(word.index+i);
     }
   }
-  return [...offsets].filter(offset => offset < text.length).sort((a,b)=>a-b);
+  for(const gap of text.matchAll(/ {2,}/g))for(let i=2;i<=gap[0].length;i+=2)offsets.add(gap.index+i);
+  if(text.endsWith(' '))offsets.add(text.length);
+  return [...offsets].filter(offset => offset <= text.length).sort((a,b)=>a-b);
 }
 
 function remapChords(oldText, newText, chords) {
@@ -108,5 +129,19 @@ function remapChords(oldText, newText, chords) {
   });
   return { chords:moved, changed };
 }
-globalThis.CifrasMusic = { KEY_NAMES, makeId, now, newMusic, keyIndex, targetKeyShift, shiftKey, transposeChord, harmonicChords, parseCifra, syllableOffsets, remapChords };
+function repeatRanges(section){return section.repeatRanges|| (section.repeatRange?[section.repeatRange]:[]);}
+function repeatBounds(section,range){return [section.lines.findIndex(line=>line.id===range.fromLineId),section.lines.findIndex(line=>line.id===range.toLineId)];}
+function validRepeatRange(section,range,except=-1){
+  const [from,to]=repeatBounds(section,range);
+  if(from<0||to<=from)return false;
+  return repeatRanges(section).every((other,index)=>{if(index===except)return true;const [start,end]=repeatBounds(section,other);return to<start||from>end;});
+}
+function nextRepeatPair(section){
+  for(let index=0;index<section.lines.length-1;index++){
+    const candidate={fromLineId:section.lines[index].id,toLineId:section.lines[index+1].id,count:2};
+    if(validRepeatRange(section,candidate))return candidate;
+  }
+  return null;
+}
+globalThis.CifrasMusic = { KEY_NAMES, makeId, now, newMusic, keyIndex, targetKeyShift, shiftKey, transposeChord, harmonicChords, parseCifra, syllableOffsets, remapChords, repeatRanges, repeatBounds, validRepeatRange, nextRepeatPair };
 })();
