@@ -4,12 +4,17 @@ const { KEY_NAMES, makeId, now, newMusic, keyIndex, targetKeyShift, shiftKey, tr
 const { normalize, searchMusics, lyrics } = globalThis.BardoSearch;
 const { moveItem } = globalThis.BardoOrder;
 const { tidyName, nameTaken, availableName } = globalThis.BardoPlaylistNames;
+const { frameChroma, detectPitch, estimateKey, noteNames } = globalThis.BardoKeyDetection;
 
 const $ = id => document.getElementById(id);
 const el = (tag, className = '', value = '') => { const node=document.createElement(tag); if(className) node.className=className; if(value) node.textContent=value; return node; };
-const state = { musics: [], playlists:[], selectedPlaylistId:null, selectedSearchMusicId:null, activePlaylistId:null, playlistItemIndex:0, libraryOrder:[], libraryLayout:'cards', draft: null, view:'library', previousView:'library', readerMode:'page', readerLayout:'pages', semitones:0, dirty:false, undo:[], redo:[], pages:[], page:0, fontSize:24, parsed:null, backup:null, settings:{theme:'dark'} };
+const state = { musics: [], playlists:[], selectedPlaylistId:null, selectedSearchMusicId:null, activePlaylistId:null, playlistItemIndex:0, libraryOrder:[], libraryLayout:'cards', draft: null, view:'library', previousView:'library', readerMode:'page', readerLayout:'pages', semitones:0, detectedReadingKey:null, dirty:false, undo:[], redo:[], pages:[], page:0, fontSize:24, parsed:null, backup:null, settings:{theme:'dark'} };
 const clone = value => structuredClone(value);
 let pendingPlaylistPreferenceSave=Promise.resolve();
+let keyDetection=null;
+let keyDetectionRequest=0;
+const KEY_DETECTION_INTERVAL_MS=120;
+const KEY_DETECTION_MAX_TICKS=Math.ceil(20_000/KEY_DETECTION_INTERVAL_MS);
 const normalizedShift=value=>((value%12)+12)%12;
 const singerName=(item,playlist)=>item?.singerName===undefined?(playlist?.defaultSingerName||''):(item.singerName||'');
 const singerKey=(music,name)=>music?.singerKeys?.find(entry=>normalize(entry.name)===normalize(name))?.key||null;
@@ -34,10 +39,136 @@ function queuePlaylistPreferenceSave(playlist){
 }
 
 function status(message, error=false) { $('saveStatus').textContent=message; $('saveStatus').style.color=error?'var(--danger)':''; }
+function resetKeyFeedback(){
+  $('keyListeningBadge').textContent='PRONTO PARA OUVIR';
+  $('keyListeningBadge').classList.remove('is-listening');
+  $('keyListeningTime').textContent='00:00';
+  $('keyLiveNote').textContent='—';
+  $('keyLiveFrequency').textContent='Aguardando áudio';
+  $('keyLiveFeedback').textContent='A nota aparece aqui enquanto você canta.';
+  $('keyTunerNeedle').style.left='50%';
+  for(const bar of $('keyNoteBars').children)bar.style.setProperty('--note-level','4%');
+}
+function updateKeyFeedback(session,pitch){
+  $('keyListeningTime').textContent=`00:${String(Math.min(59,Math.floor(session.ticks*KEY_DETECTION_INTERVAL_MS/1000))).padStart(2,'0')}`;
+  if(pitch){
+    $('keyLiveNote').textContent=noteNames[pitch.pitch];
+    $('keyLiveFrequency').textContent=`${pitch.frequency.toFixed(1)} Hz`;
+    $('keyTunerNeedle').style.left=`${50+pitch.cents*.8}%`;
+    $('keyLiveFeedback').textContent=Math.abs(pitch.cents)<10?'Nota afinada':`${Math.abs(pitch.cents)} cents ${pitch.cents<0?'abaixo':'acima'} da nota`;
+  }else{
+    $('keyLiveNote').textContent='—';
+    $('keyLiveFrequency').textContent='Buscando nota…';
+    $('keyTunerNeedle').style.left='50%';
+    $('keyLiveFeedback').textContent='Cante uma nota sustentada ou toque acordes claros.';
+  }
+  const peak=Math.max(...session.chroma,1);
+  [...$('keyNoteBars').children].forEach((bar,index)=>bar.style.setProperty('--note-level',`${Math.max(4,Math.round(100*session.chroma[index]/peak))}%`));
+}
+function renderKeyResults(session,final=false){
+  const results=estimateKey(session.chroma,session.frames);
+  const container=$('keyDetectionResults');container.replaceChildren();
+  if(!results.length){
+    if(final)$('keyDetectionStatus').textContent='Trecho insuficiente ou ambíguo: cante mais notas diferentes ou toque alguns acordes e tente de novo.';
+    return;
+  }
+  if(final){
+    const notes=session.chroma.map((weight,pitch)=>({weight,pitch})).sort((a,b)=>b.weight-a.weight).slice(0,5).map(item=>noteNames[item.pitch]);
+    $('keyDetectionStatus').textContent=`Notas mais presentes (aprox.): ${notes.join(', ')}. Tons compatíveis:`;
+  }
+  for(const result of results){
+    const button=el('button','key-detection-choice',`${result.key} · ${result.compatibility}%`);
+    button.type='button';button.title=`Aplicar ${result.key} à leitura`;
+    button.onclick=()=>{
+      stopKeyDetection();
+      const original=state.draft.originalKey;
+      if(original)setSemitones(targetKeyShift(original,result.key),result.key);
+      else{
+        state.draft.originalKey=result.key;
+        $('keyInput').value=result.key;
+        state.semitones=0;
+        updateKey();renderReader();markDirty();
+      }
+      $('keyDetectionDialog').close();
+      status(original?`Tom ${result.key} aplicado à leitura`:`Tom ${result.key} aplicado. Edite e salve para guardar.`);
+    };
+    container.append(button);
+  }
+}
+function stopKeyDetection(showResults=false){
+  keyDetectionRequest++;
+  const session=keyDetection;
+  keyDetection=null;
+  if(session){
+    clearInterval(session.timer);
+    session.stream.getTracks().forEach(track=>track.stop());
+    session.context.close().catch(()=>{});
+  }
+  $('startKeyDetection').disabled=false;
+  $('stopKeyDetection').disabled=true;
+  if(session){$('keyListeningBadge').textContent='ESCUTA ENCERRADA';$('keyListeningBadge').classList.remove('is-listening');}
+  if(showResults&&session)renderKeyResults(session,true);
+}
+async function startKeyDetection(){
+  stopKeyDetection();
+  const request=++keyDetectionRequest;
+  const results=$('keyDetectionResults');results.replaceChildren();
+  resetKeyFeedback();
+  $('startKeyDetection').disabled=true;
+  $('keyDetectionStatus').textContent='Solicitando acesso ao microfone…';
+  if(!navigator.mediaDevices?.getUserMedia||!globalThis.AudioContext){
+    $('keyDetectionStatus').textContent='Microfone indisponível neste navegador. Tente abrir o app em localhost ou HTTPS.';
+    $('startKeyDetection').disabled=false;return;
+  }
+  let stream,context;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+    if(request!==keyDetectionRequest||state.view!=='reader'||!$('keyDetectionDialog').open){stream.getTracks().forEach(track=>track.stop());return;}
+    context=new AudioContext();
+    await context.resume();
+    if(request!==keyDetectionRequest||state.view!=='reader'||!$('keyDetectionDialog').open){stream.getTracks().forEach(track=>track.stop());await context.close();return;}
+    const source=context.createMediaStreamSource(stream);
+    const analyser=context.createAnalyser();analyser.fftSize=16384;analyser.smoothingTimeConstant=.35;
+    source.connect(analyser);
+    const spectrum=new Float32Array(analyser.frequencyBinCount);
+    const waveform=new Float32Array(analyser.fftSize);
+    const session={stream,context,analyser,spectrum,waveform,chroma:Array(12).fill(0),frames:0,ticks:0,lastPitch:null,stableFrames:0,timer:null};
+    keyDetection=session;
+    stream.getAudioTracks()[0].onended=()=>{if(keyDetection===session)stopKeyDetection(true);};
+    $('stopKeyDetection').disabled=false;
+    $('keyListeningBadge').textContent='ESCUTANDO';$('keyListeningBadge').classList.add('is-listening');
+    $('keyDetectionStatus').textContent='Ouvindo… cante a melodia ou toque acordes. Parada automática em 20 segundos.';
+    session.timer=setInterval(()=>{
+      analyser.getFloatTimeDomainData(waveform);
+      const pitch=detectPitch(waveform,context.sampleRate);
+      if(pitch&&pitch.clarity>=85){
+        session.stableFrames=pitch.pitch===session.lastPitch?session.stableFrames+1:1;
+        session.lastPitch=pitch.pitch;
+        if(session.stableFrames>=2){session.chroma[pitch.pitch]++;session.frames++;}
+      }else{
+        session.stableFrames=0;session.lastPitch=null;
+        analyser.getFloatFrequencyData(spectrum);
+        const frame=frameChroma(spectrum,context.sampleRate,analyser.fftSize);
+        if(frame){frame.forEach((value,index)=>session.chroma[index]+=value);session.frames++;}
+      }
+      session.ticks++;
+      updateKeyFeedback(session,pitch);
+      if(session.ticks%6===0)renderKeyResults(session);
+      if(session.ticks>=KEY_DETECTION_MAX_TICKS)stopKeyDetection(true);
+    },KEY_DETECTION_INTERVAL_MS);
+  }catch(error){
+    stream?.getTracks().forEach(track=>track.stop());
+    context?.close().catch(()=>{});
+    if(request!==keyDetectionRequest)return;
+    $('startKeyDetection').disabled=false;
+    $('keyDetectionStatus').textContent=error.name==='NotAllowedError'?'Acesso ao microfone negado. Autorize o microfone no navegador e tente novamente.':'Não foi possível iniciar o microfone neste navegador.';
+  }
+}
 function clearPlaylistMusicSearch(){$('playlistMusicSearch').value='';$('playlistSearchResults').scrollTop=0;state.selectedSearchMusicId=null;}
 function show(view) {
   const leavingDraft=['editor','reader'].includes(state.view)&&!['editor','reader'].includes(view);
   if(leavingDraft&&state.dirty&&!confirm('Descartar alterações não salvas?'))return false;
+  if(state.view==='reader'&&view!=='reader'&&$('keyDetectionDialog').open)$('keyDetectionDialog').close();
   if(leavingDraft){
     const saved=state.musics.find(music=>music.id===state.draft?.id);
     if(!saved){state.draft=null;state.activePlaylistId=null;state.previousView='library';}
@@ -333,8 +464,13 @@ function openPlaylistItem(index){
 }
 function editMusic(id,destination='editor',preserveReaderMode=false,sourceView='library') {
   if(state.view==='editor' && state.dirty && !confirm('Descartar alterações não salvas?'))return;
+  stopKeyDetection();
+  $('keyDetectionResults').replaceChildren();
+  $('keyDetectionStatus').textContent='O resultado é aproximado, especialmente com melodia ou ruído.';
+  resetKeyFeedback();
   const source=state.musics.find(music=>music.id===id);
   state.draft=source?clone(source):newMusic();
+  state.detectedReadingKey=null;
   state.draft.singerKeys ||= [];
   state.semitones=sourceView==='playlists'?playlistShift(activePlaylist()?.items[state.playlistItemIndex],state.draft,activePlaylist()):0;
   if(sourceView==='playlists')state.fontSize=playlistFontSize(activePlaylist());
@@ -363,7 +499,7 @@ async function persistDraft() {
   try { await saveMusic(state.draft); state.dirty=false; status('Salvo neste navegador'); await refresh(); return true; }
   catch(error){status('Erro ao salvar: '+error.message,true);alert('Não foi possível salvar a música. Exporte um backup se o problema continuar.');return false;}
 }
-function currentReadingKey(){const original=state.draft?.originalKey||'',shifted=shiftKey(original,state.semitones),playlist=activePlaylist(),item=playlist?.items[state.playlistItemIndex];const chosen=item?.musicId===state.draft?.id?(item.preferredKey||basePlaylistKey(item,state.draft,playlist)):null;return chosen&&targetKeyShift(original,chosen)===normalizedShift(state.semitones)?chosen:shifted;}
+function currentReadingKey(){const original=state.draft?.originalKey||'',shifted=shiftKey(original,state.semitones),playlist=activePlaylist(),item=playlist?.items[state.playlistItemIndex];const chosen=item?.musicId===state.draft?.id?(item.preferredKey||basePlaylistKey(item,state.draft,playlist)):null;return state.detectedReadingKey||(chosen&&targetKeyShift(original,chosen)===normalizedShift(state.semitones)?chosen:shifted);}
 function updateKey() { const key=state.draft?.originalKey||''; $('currentKey').textContent=labelKey(shiftKey(key,state.semitones)); $('readerKey').textContent=labelKey(currentReadingKey());$('readerOriginalKey').textContent=`Original: ${labelKey(key)}`;$('readerUseOriginal').disabled=!key||normalizedShift(state.semitones)===0; }
 function fillSingerKeyOptions(select,current=''){
   select.replaceChildren();const original=$('keyInput').value;
@@ -624,15 +760,15 @@ function moveChord(){
   const targetLine=state.draft.sections.flatMap(section=>section.lines).find(item=>item.id===lineId);if(!targetLine)return;
   if(commitChordMove(chordTarget.line,chord,targetLine,Number(rawOffset)))$('chordDialog').close();
 }
-function setSemitones(value) {
-  state.semitones=value;updateKey();
+function setSemitones(value,detectedKey=null) {
+  state.semitones=value;state.detectedReadingKey=detectedKey;updateKey();
   if(state.view==='editor')renderSections();
   if(state.view==='reader'){
     const playlist=activePlaylist(),item=playlist?.items[state.playlistItemIndex];
     if(item?.musicId===state.draft?.id&&state.draft.originalKey){
-      const targetKey=shiftKey(state.draft.originalKey,normalizedShift(value));
+      const targetKey=detectedKey||shiftKey(state.draft.originalKey,normalizedShift(value));
       const baseKey=basePlaylistKey(item,state.draft,playlist);
-      const preferredKey=targetKeyShift(state.draft.originalKey,targetKey)===targetKeyShift(state.draft.originalKey,baseKey)?null:targetKey;
+      const preferredKey=detectedKey?(targetKey===baseKey?null:targetKey):targetKeyShift(state.draft.originalKey,targetKey)===targetKeyShift(state.draft.originalKey,baseKey)?null:targetKey;
       if(item.preferredKey!==preferredKey){item.preferredKey=preferredKey;queuePlaylistPreferenceSave(playlist);}
     }
     renderReader();
@@ -878,6 +1014,8 @@ function validBackup(data){
 }
 function updateBackupDate(){ $('lastBackup').textContent=state.settings.lastBackup?`Última exportação: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}`:'Nenhum backup exportado neste navegador.'; }
 function bind(){
+  for(const name of noteNames){const bar=el('div','key-note-bar');bar.append(el('span','key-note-bar-fill'),el('small','',name));$('keyNoteBars').append(bar);}
+  resetKeyFeedback();
   for(const key of ['',...KEY_NAMES,...KEY_NAMES.map(name=>name+'m')]){const option=el('option','',key||'Indefinido');option.value=key;$('keyInput').append(option);}
   const compactPlaylists=matchMedia('(max-width: 850px)');
   const syncPlaylistPanels=()=>{const expanded=!compactPlaylists.matches;setPlaylistPanel('playlistPicker',expanded);setPlaylistPanel('playlistSearchPanel',expanded);};
@@ -919,6 +1057,11 @@ function bind(){
   enableHoldDrag($('playlistItems'),'.playlist-item',reorderPlaylistItems);
   $('saveMusic').onclick=persistDraft;$('shareMusicSearch').oninput=()=>{$('shareMusicResults').scrollTop=0;renderShareMusicList();};
   for(const id of ['titleInput','artistInput','genresInput','tagsInput','bpmInput','favoriteInput','keyInput'])$(id).onchange=()=>{markDirty();if(id==='keyInput'){collectFields();updateKey();renderSingerKeys();renderSections();}};
+  $('startKeyDetection').onclick=startKeyDetection;
+  $('stopKeyDetection').onclick=()=>stopKeyDetection(true);
+  $('readerDetectKey').onclick=()=>$('keyDetectionDialog').showModal();
+  $('closeKeyDetection').onclick=()=>$('keyDetectionDialog').close();
+  $('keyDetectionDialog').onclose=()=>stopKeyDetection();
   $('addSingerKey').onclick=()=>{const name=$('singerNameInput').value.trim().replace(/\s+/g,' '),key=$('singerKeyInput').value;
     const error=!name?'Informe o nome do cantor.':!$('keyInput').value?'Defina o tom original da música primeiro.':state.draft.singerKeys.some(entry=>normalize(entry.name)===normalize(name))?'Este cantor já tem um tom nesta música.':'';
     $('singerKeyError').textContent=error;if(error){$('singerNameInput').focus();return;}
@@ -954,6 +1097,8 @@ function bind(){
   window.addEventListener('scroll',()=>{if(state.view==='reader'&&state.readerLayout==='scroll'&&state.readerMode==='page')updateTransport();},{passive:true});
   document.addEventListener('fullscreenchange',()=>{if(state.view==='reader')renderReader();});
   window.addEventListener('beforeunload',event=>{if(state.dirty){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('pagehide',()=>stopKeyDetection());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&keyDetection)stopKeyDetection(true);});
 }
 
 async function start(){bind();try{await openDatabase();state.settings.theme=await getSetting('theme')||'dark';state.settings.lastBackup=await getSetting('lastBackup');state.readerLayout=await getSetting('readerLayout')==='scroll'?'scroll':'pages';state.settings.readerLayout=state.readerLayout;setLibraryLayout(await getSetting('libraryLayout'));setTheme(state.settings.theme);updateBackupDate();await refresh();status('Dados locais carregados');}catch(error){status('Falha ao abrir IndexedDB: '+error.message,true);alert('O armazenamento local não está disponível neste navegador.');}}

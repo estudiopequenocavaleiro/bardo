@@ -61,6 +61,7 @@
                     <strong id="readerKey" class="reader-current-key">—</strong>
                     <button id="readerUp" class="reader-action" type="button" title="Subir semitom" aria-label="Subir semitom"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
                     <button id="readerUseOriginal" class="reader-action" type="button" title="Voltar ao tom original" aria-label="Voltar ao tom original"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg></button>
+                    <button id="readerDetectKey" class="reader-action" type="button" title="Estimar tom pelo microfone" aria-label="Estimar tom pelo microfone"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 10a6 6 0 0 0 12 0M12 16v5m-4 0h8"/></svg></button>
                   </div>
                   <div class="reader-action-group" aria-label="Exibição">
                     <button id="fontDown" class="reader-action reader-font-action" type="button" title="Diminuir fonte" aria-label="Diminuir fonte">A<span aria-hidden="true">−</span></button>
@@ -94,6 +95,21 @@
     </main>
   </div>
 
+  <dialog id="keyDetectionDialog">
+    <div class="dialog-content key-detection-dialog">
+      <div class="dialog-head"><h2>Descobrir tom</h2><button id="closeKeyDetection" type="button" aria-label="Fechar">×</button></div>
+      <p class="helper">Cante a melodia ou toque alguns acordes. As notas captadas são agrupadas para sugerir tons próximos.</p>
+      <div class="key-live-head"><span id="keyListeningBadge">PRONTO PARA OUVIR</span><strong id="keyListeningTime">00:00</strong></div>
+      <div class="key-live-note"><span>NOTA DETECTADA</span><strong id="keyLiveNote">—</strong><small id="keyLiveFrequency">Aguardando áudio</small></div>
+      <div class="key-tuner" aria-label="Afinação da nota atual"><div class="key-tuner-track"><span class="key-tuner-center"></span><span id="keyTunerNeedle" class="key-tuner-needle"></span></div><div class="key-tuner-labels"><span>−50</span><span>afinada</span><span>+50 cents</span></div></div>
+      <p id="keyLiveFeedback" class="helper key-live-feedback">A nota aparece aqui enquanto você canta.</p>
+      <div id="keyNoteBars" class="key-note-bars" aria-label="Notas percebidas nesta escuta"></div>
+      <div class="key-detector-actions"><button id="startKeyDetection" type="button" class="primary">Iniciar escuta</button><button id="stopKeyDetection" type="button" disabled>Parar e analisar</button></div>
+      <p id="keyDetectionStatus" class="helper" role="status" aria-live="polite">O resultado é aproximado. Cante ou toque notas variadas para melhorar a sugestão.</p>
+      <div id="keyDetectionResults" class="key-detection-results"></div>
+      <p class="helper">O percentual é compatibilidade, não probabilidade exata. Toque em uma sugestão para aplicá-la à leitura. O áudio fica neste dispositivo e não é salvo.</p>
+    </div>
+  </dialog>
   <dialog id="importDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>Importar cifra</h2><button aria-label="Fechar">×</button></div><p class="helper">Cole letras e acordes em linhas alternadas. [Refrão] 2X indica repetição da seção inteira.</p><textarea id="importText" rows="10" placeholder="[Primeira Parte]&#10;C           Am&#10;Quando chega a noite"></textarea><button id="previewImport" type="button">Analisar texto</button><div id="importPreview"></div><div class="dialog-actions"><button value="cancel">Cancelar</button><button id="applyImport" type="button" class="primary" disabled>Aplicar ao editor</button></div></form></dialog>
   <dialog id="chordDialog"><form method="dialog" class="dialog-content small"><div class="dialog-head"><h2>Acorde</h2><button aria-label="Fechar">×</button></div><p id="chordLocation" class="helper"></p><label>Símbolo <input id="chordInput" autocomplete="off" placeholder="Ex.: F#m7"></label><div id="chordSuggestions" class="suggestions"></div><label>Mover para <select id="chordDestination"></select></label><div class="dialog-actions"><button id="removeChord" type="button" class="danger">Remover</button><button id="moveChord" type="button">Mover</button><button value="cancel">Cancelar</button><button id="applyChord" type="button" class="primary">Aplicar</button></div></form></dialog>
   <dialog id="backupDialog"><form method="dialog" class="dialog-content"><div class="dialog-head"><h2>Prévia do backup</h2><button aria-label="Fechar">×</button></div><div id="backupPreview"></div><label>Ao encontrar a mesma música <select id="duplicateChoice"><option value="keep">Manter a existente</option><option value="replace">Substituir pela importada</option></select></label><label class="check"><input id="replaceAll" type="checkbox"> Substituir todos os dados locais</label><p class="helper">Antes de substituir, exporte um backup dos dados atuais.</p><div class="dialog-actions"><button value="cancel">Cancelar</button><button id="applyBackup" type="button" class="primary">Importar</button></div></form></dialog>
@@ -103,6 +119,7 @@
   <script src="./js/search.js"></script>
   <script src="./js/order.js"></script>
   <script src="./js/playlist-names.js"></script>
+  <script src="./js/key-detection.js"></script>
   <script src="./js/app.js"></script>
 </body>
 </html>

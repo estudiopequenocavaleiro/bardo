@@ -46,9 +46,11 @@ O nome exibido agora é Bardo; as chaves antigas do armazenamento permanecem par
 - Temas claro e escuro.
 - Navegação compacta no celular com barra inferior na ordem Biblioteca, Playlists, Leitura e Dados. Durante a leitura, o botão ao lado de Bardo volta para a playlist quando ela estiver ativa; nas outras leituras, volta para a Biblioteca. A Leitura orienta a escolher uma música quando nenhuma está aberta.
 
+- No menu do modo leitura, o botão de microfone ao lado dos controles de tom abre a análise. Ela mostra ao vivo a nota predominante, a frequência, o desvio em cents, o tempo de escuta e as notas acumuladas. A escuta dura até 20 segundos e pode ser encerrada antes; as notas são comparadas com campos harmônicos maiores e menores para sugerir três tons com compatibilidade percentual. O processamento fica no navegador; nenhum áudio é gravado, salvo ou enviado. Tocar em uma sugestão ajusta o tom da leitura, e a análise pode ser repetida. Em playlists, a preferência de tom da música é salva como os ajustes manuais de tom; sem tom original cadastrado, a sugestão define o tom no rascunho e precisa ser salva no editor. Uma melodia curta pode deixar tons relativos ambíguos; cante notas variadas ou toque acordes para melhorar a estimativa.
+
 ## Próximos passos
 
-O editor ainda precisa de correção manual da divisão silábica. O reconhecimento de linhas de acordes é heurístico; confira a prévia. A divisão de versos muito longos, anotações, áudio e PWA ainda não estão implementados. Não há sincronização entre dispositivos.
+O editor ainda precisa de correção manual da divisão silábica. O reconhecimento de linhas de acordes é heurístico; confira a prévia. A divisão de versos muito longos, anotações, gravação de áudio e PWA ainda não estão implementados. Não há sincronização entre dispositivos.
 
 Antes de importar um backup substituindo todos os dados, exporte os dados locais atuais. Dados do navegador podem ser apagados pelo usuário ou pelo sistema.
 
