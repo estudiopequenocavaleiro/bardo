@@ -252,3 +252,19 @@ body[data-view="editor"] .topbar,body[data-view="reader"] .topbar{display:none}b
 .music-grid[data-layout="tiles"] .music-card-actions button span{display:none}
 @media(max-width:600px){.library-list-heading{align-items:flex-start;flex-wrap:wrap}.library-list-heading h2{align-self:center}.library-list-tools{gap:8px}.library-layout-picker button{width:39px;height:39px}.music-grid[data-layout="tiles"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.music-grid[data-layout="tiles"] .music-open{padding:8px 10px 5px}.music-grid[data-layout="tiles"] .music-open h3{font-size:1.08rem}}
 @media(max-width:380px){.library-list-heading{display:grid;grid-template-columns:1fr auto}.library-list-tools{grid-column:1/-1;justify-content:space-between;width:100%}.music-grid[data-layout="tiles"] .music-card-actions{padding:0 7px 7px;gap:5px}}
+
+/* Small scrolling pickers keep the complete library available. */
+.playlist-search-results,.share-music-results{max-height:252px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;touch-action:pan-y}
+.playlist-search-results{grid-template-columns:1fr;align-content:start}
+.playlist-search-result,.share-music-row{min-height:76px}
+.share-music-row{grid-template-columns:minmax(0,1fr) auto}
+.share-music-button{width:auto;min-width:98px;padding:8px}
+.share-music-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+.playlist-autosave-note{margin:20px 0 0;padding:14px 0 0;border-top:1px solid var(--line)}
+.add-to-playlist-options{display:grid;gap:8px;max-height:50vh;overflow-y:auto}
+.add-to-playlist-option{display:grid;gap:4px;min-height:62px;text-align:left;padding:10px 14px}
+.add-to-playlist-option small{color:var(--muted)}
+.add-to-playlist-option:disabled{opacity:.55;cursor:default}
+.add-to-playlist-create{color:var(--accent);font-weight:800}
+.music-card{user-select:none;touch-action:pan-y}
+@media(max-width:600px){.playlist-search-results{max-height:252px}.share-music-row{grid-template-columns:minmax(0,1fr) auto}.share-music-button{width:auto}}
