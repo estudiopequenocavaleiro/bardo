@@ -98,14 +98,17 @@
   <dialog id="keyDetectionDialog">
     <div class="dialog-content key-detection-dialog">
       <div class="dialog-head"><h2>Descobrir tom</h2><button id="closeKeyDetection" type="button" aria-label="Fechar">×</button></div>
-      <p class="helper">Cante a melodia ou toque alguns acordes. As notas captadas são agrupadas para sugerir tons próximos.</p>
       <div class="key-live-head"><span id="keyListeningBadge">PRONTO PARA OUVIR</span><strong id="keyListeningTime">00:00</strong></div>
       <div class="key-live-note"><span>NOTA DETECTADA</span><strong id="keyLiveNote">—</strong><small id="keyLiveFrequency">Aguardando áudio</small></div>
       <div class="key-tuner" aria-label="Afinação da nota atual"><div class="key-tuner-track"><span class="key-tuner-center"></span><span id="keyTunerNeedle" class="key-tuner-needle"></span></div><div class="key-tuner-labels"><span>−50</span><span>afinada</span><span>+50 cents</span></div></div>
       <p id="keyLiveFeedback" class="helper key-live-feedback">A nota aparece aqui enquanto você canta.</p>
       <div id="keyNoteBars" class="key-note-bars" aria-label="Notas percebidas nesta escuta"></div>
-      <div class="key-detector-actions"><button id="startKeyDetection" type="button" class="primary">Iniciar escuta</button><button id="stopKeyDetection" type="button" disabled>Parar e analisar</button></div>
-      <p id="keyDetectionStatus" class="helper" role="status" aria-live="polite">O resultado é aproximado. Cante ou toque notas variadas para melhorar a sugestão.</p>
+      <div class="key-detector-actions">
+        <button id="startKeyDetection" type="button" class="primary">Iniciar escuta</button>
+        <button id="extendKeyDetection" type="button" hidden>Ouvir mais 10 s</button>
+        <button id="stopKeyDetection" type="button" hidden>Parar e analisar</button>
+      </div>
+      <p id="keyDetectionStatus" class="helper" role="status">Cante ou toque por até 20 segundos.</p>
       <div id="keyDetectionResults" class="key-detection-results"></div>
       <p class="helper">O percentual é compatibilidade, não probabilidade exata. Toque em uma sugestão para aplicá-la à leitura. O áudio fica neste dispositivo e não é salvo.</p>
     </div>

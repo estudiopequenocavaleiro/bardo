@@ -3,6 +3,91 @@ import assert from 'node:assert/strict';
 import '../js/key-detection.js';
 
 const { frameChroma, detectPitch, estimateKey } = globalThis.BardoKeyDetection;
+const {createAnalysis,addFrame,identifyChord}=globalThis.BardoKeyDetection;
+const {analyzeAudio,liveEstimate}=globalThis.BardoKeyDetection;
+
+test('a mesma escuta distingue voz, ruído ambiente e acordes',()=>{
+  const data=createAnalysis();
+  const spectrum=new Float32Array(8192).fill(-100);
+  let seed=27;
+  const noise=Float32Array.from({length:4096},()=>((seed=seed*16807%2147483647)/2147483647-.5)*.04);
+  for(let i=0;i<16;i++)analyzeAudio(data,noise,spectrum,48000);
+  assert.equal(data.frames,0);
+  assert.ok(data.noise>.005);
+  function capture(notes){
+    spectrum.fill(-100);
+    for(const hz of notes)spectrum[Math.round(hz*16384/48000)]=-22;
+    const samples=noise.map((v,i)=>v+notes.reduce((s,hz)=>s+.12*Math.sin(2*Math.PI*hz*i/48000),0));
+    for(let i=0;i<12;i++)analyzeAudio(data,samples,spectrum,48000);
+  }
+  capture([440]);
+  assert.ok(data.chroma[9]>8);
+  capture([110,164.81,196,277.18,329.63]);
+  capture([146.83,220,293.66,369.99]);
+  assert.ok(data.resolutions[2]>0);
+  assert.equal(liveEstimate(data).results[0].key,'D');
+});
+
+test('votos dependem de novas amostras e a influência das antigas diminui',()=>{
+  const data=createAnalysis();
+  for(let i=0;i<12;i++){
+    for(const notes of [[9,1,4,7],[2,6,9]]){
+      for(let j=0;j<7;j++)addFrame(data,chordFrame(notes),notes[0]);
+      liveEstimate(data);
+    }
+  }
+  assert.equal(data.confirmed,'D');
+  const votes=[...data.votes],before=data.chroma[1];
+  for(let i=0;i<15;i++){
+    addFrame(data,null);
+    liveEstimate(data);
+  }
+  assert.deepEqual(data.votes,votes);
+  for(let i=0;i<30;i++)addFrame(data,chordFrame([7,11,2]),7);
+  assert.ok(data.chroma[1]<before);
+  const {results}=liveEstimate(data);
+  assert.equal(results[0].key,'D');
+  assert.equal(data.confirmed,'D');
+});
+
+function chordFrame(notes){
+  return Array.from({length:12},(_,i)=>notes.includes(i)?1/notes.length:0);
+}
+test('a ordem dos mesmos acordes diferencia resoluções em Ré e Sol',()=>{
+  const D=[2,6,9],G=[7,11,2],A=[9,1,4];
+  function analyze(sequence){
+    const data=createAnalysis();
+    for(const notes of sequence){
+      for(let i=0;i<15;i++)addFrame(data,chordFrame(notes),notes[0]);
+    }
+    return estimateKey(data.chroma,data.frames,data);
+  }
+  // A maior contém C#. A passagem D → G deve favorecer G sem forçar a troca.
+  const first=analyze([G,A,D]),second=analyze([D,G,A]);
+  assert.equal(first[0].key,'D');
+  assert.ok(first[0].compatibility>second.find(r=>r.key==='D').compatibility);
+  assert.equal(analyze([[2,6,9,0],G,D])[0].key,'G');
+});
+
+test('acordes do violão com harmônicos e pausas entre frases',()=>{
+  const data=createAnalysis();
+  for(const frequencies of [[110,164.81,196,277.18,329.63],[146.83,220,293.66,369.99]]){
+    const spectrum=new Float32Array(8192).fill(-110);
+    for(const hz of frequencies){
+      for(const n of [1,2,3])spectrum[Math.round(hz*n/48000*16384)]=n===1?-20:-32;
+    }
+    const info={};
+    const frame=frameChroma(spectrum,48000,16384,info);
+    const chord=identifyChord(frame,info.bass);
+    assert.equal(chord.root,frequencies[0]===110?9:2);
+    assert.equal(chord.seventh,frequencies[0]===110);
+    for(let i=0;i<20;i++)addFrame(data,frame,info.bass);
+  }
+  for(let i=0;i<10;i++)addFrame(data,null);
+  assert.equal(data.endings[2],1);
+  assert.ok(data.resolutions[2]>1&&data.resolutions[2]<2);
+  assert.equal(estimateKey(data.chroma,data.frames,data)[0].key,'D');
+});
 
 test('sustained voice pitch reports note, frequency and tuning offset',()=>{
   const sampleRate=44100;

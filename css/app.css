@@ -291,6 +291,10 @@ body[data-view="editor"] .topbar,body[data-view="reader"] .topbar{display:none}b
 .key-note-bar-fill{display:block;width:100%;height:var(--note-level,4%);min-height:2px;border-radius:4px 4px 1px 1px;background:var(--accent);transition:height .18s ease}
 .key-note-bar small{color:var(--muted);font-size:.59rem;white-space:nowrap}
 .key-detector-actions button{flex:1;min-height:44px}
+.key-detector-actions button[hidden]{display:none}
+#keyDetectionDialog .key-detection-results{justify-content:center;margin:0}
+#keyDetectionDialog .key-detection-choice{flex:1;padding:8px 4px;white-space:nowrap;font-size:.9rem}
+#keyDetectionStatus{text-align:center}
 .key-detection-choice{min-height:44px;border-color:var(--accent);color:var(--accent);font-weight:800}
 #keyDetectionDialog .helper:last-child{margin-bottom:0}
 @media(max-width:600px){.playlist-search-results{max-height:252px}.share-music-row{grid-template-columns:minmax(0,1fr) auto}.share-music-button{width:auto}}

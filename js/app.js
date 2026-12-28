@@ -4,7 +4,7 @@ const { KEY_NAMES, makeId, now, newMusic, keyIndex, targetKeyShift, shiftKey, tr
 const { normalize, searchMusics, lyrics } = globalThis.BardoSearch;
 const { moveItem } = globalThis.BardoOrder;
 const { tidyName, nameTaken, availableName } = globalThis.BardoPlaylistNames;
-const { frameChroma, detectPitch, estimateKey, noteNames } = globalThis.BardoKeyDetection;
+const { analyzeAudio, liveEstimate, createAnalysis, noteNames } = globalThis.BardoKeyDetection;
 
 const $ = id => document.getElementById(id);
 const el = (tag, className = '', value = '') => { const node=document.createElement(tag); if(className) node.className=className; if(value) node.textContent=value; return node; };
@@ -14,7 +14,7 @@ let pendingPlaylistPreferenceSave=Promise.resolve();
 let keyDetection=null;
 let keyDetectionRequest=0;
 const KEY_DETECTION_INTERVAL_MS=120;
-const KEY_DETECTION_MAX_TICKS=Math.ceil(20_000/KEY_DETECTION_INTERVAL_MS);
+let analysis=null;
 const normalizedShift=value=>((value%12)+12)%12;
 const singerName=(item,playlist)=>item?.singerName===undefined?(playlist?.defaultSingerName||''):(item.singerName||'');
 const singerKey=(music,name)=>music?.singerKeys?.find(entry=>normalize(entry.name)===normalize(name))?.key||null;
@@ -50,7 +50,7 @@ function resetKeyFeedback(){
   for(const bar of $('keyNoteBars').children)bar.style.setProperty('--note-level','4%');
 }
 function updateKeyFeedback(session,pitch){
-  $('keyListeningTime').textContent=`00:${String(Math.min(59,Math.floor(session.ticks*KEY_DETECTION_INTERVAL_MS/1000))).padStart(2,'0')}`;
+  showListeningTime(session);
   if(pitch){
     $('keyLiveNote').textContent=noteNames[pitch.pitch];
     $('keyLiveFrequency').textContent=`${pitch.frequency.toFixed(1)} Hz`;
@@ -62,20 +62,23 @@ function updateKeyFeedback(session,pitch){
     $('keyTunerNeedle').style.left='50%';
     $('keyLiveFeedback').textContent='Cante uma nota sustentada ou toque acordes claros.';
   }
-  const peak=Math.max(...session.chroma,1);
-  [...$('keyNoteBars').children].forEach((bar,index)=>bar.style.setProperty('--note-level',`${Math.max(4,Math.round(100*session.chroma[index]/peak))}%`));
+  const peak=Math.max(...analysis.chroma,1);
+  [...$('keyNoteBars').children].forEach((bar,index)=>bar.style.setProperty('--note-level',`${Math.max(4,Math.round(100*analysis.chroma[index]/peak))}%`));
 }
-function renderKeyResults(session,final=false){
-  const results=estimateKey(session.chroma,session.frames);
-  const container=$('keyDetectionResults');container.replaceChildren();
+function showListeningTime(session){
+  const seconds=Math.floor((analysis.elapsed+Math.min(session.duration,performance.now()-session.started))/1000);
+  $('keyListeningTime').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function renderKeyResults(final=false){
+  const {results,confidence}=liveEstimate(analysis);
+  const container=$('keyDetectionResults');
+  if(!final&&container.contains(document.activeElement))return;
+  container.replaceChildren();
   if(!results.length){
-    if(final)$('keyDetectionStatus').textContent='Trecho insuficiente ou ambíguo: cante mais notas diferentes ou toque alguns acordes e tente de novo.';
+    $('keyDetectionStatus').textContent=final?'Ainda não foi possível estimar o tom.':'Analisando…';
     return;
   }
-  if(final){
-    const notes=session.chroma.map((weight,pitch)=>({weight,pitch})).sort((a,b)=>b.weight-a.weight).slice(0,5).map(item=>noteNames[item.pitch]);
-    $('keyDetectionStatus').textContent=`Notas mais presentes (aprox.): ${notes.join(', ')}. Tons compatíveis:`;
-  }
+  $('keyDetectionStatus').textContent=`Tom provável · ${results[0].key} · Confiança ${confidence}`;
   for(const result of results){
     const button=el('button','key-detection-choice',`${result.key} · ${result.compatibility}%`);
     button.type='button';button.title=`Aplicar ${result.key} à leitura`;
@@ -95,80 +98,102 @@ function renderKeyResults(session,final=false){
     container.append(button);
   }
 }
+function keyControls(busy=false){
+  $('startKeyDetection').hidden=busy;
+  $('startKeyDetection').textContent=analysis?'Recomeçar':'Iniciar escuta';
+  $('extendKeyDetection').hidden=busy||!analysis;
+  $('stopKeyDetection').hidden=!busy;
+}
+function clearAnalysis(){
+  stopKeyDetection();
+  analysis=null;
+  resetKeyFeedback();
+  keyControls();
+  $('keyDetectionResults').replaceChildren();
+  $('keyDetectionStatus').textContent='Cante ou toque por até 20 segundos.';
+}
 function stopKeyDetection(showResults=false){
   keyDetectionRequest++;
   const session=keyDetection;
   keyDetection=null;
   if(session){
     clearInterval(session.timer);
-    session.stream.getTracks().forEach(track=>track.stop());
-    session.context.close().catch(()=>{});
+    clearTimeout(session.timeout);
+    session.stream?.getTracks().forEach(track=>track.stop());
+    session.context?.close().catch(()=>{});
+    if(session.started!=null){
+      showListeningTime(session);
+      analysis.elapsed+=Math.min(session.duration,performance.now()-session.started);
+      $('keyListeningBadge').textContent='ESCUTA ENCERRADA';
+      $('keyListeningBadge').classList.remove('is-listening');
+    }
   }
-  $('startKeyDetection').disabled=false;
-  $('stopKeyDetection').disabled=true;
-  if(session){$('keyListeningBadge').textContent='ESCUTA ENCERRADA';$('keyListeningBadge').classList.remove('is-listening');}
-  if(showResults&&session)renderKeyResults(session,true);
+  keyControls();
+  if(showResults&&analysis)renderKeyResults(true);
+  else if(showResults)$('keyDetectionStatus').textContent='Escuta cancelada.';
 }
-async function startKeyDetection(){
-  stopKeyDetection();
-  const request=++keyDetectionRequest;
-  const results=$('keyDetectionResults');results.replaceChildren();
-  resetKeyFeedback();
-  $('startKeyDetection').disabled=true;
-  $('keyDetectionStatus').textContent='Solicitando acesso ao microfone…';
+
+function sampleAudio(session){
+  const {analyser,waveform,spectrum,context}=session;
+  analyser.getFloatTimeDomainData(waveform);
+  analyser.getFloatFrequencyData(spectrum);
+  const pitch=analyzeAudio(analysis,waveform,spectrum,context.sampleRate);
+  updateKeyFeedback(session,pitch);
+  if(++session.ticks%6===0)renderKeyResults();
+}
+
+async function startKeyDetection(extend=false){
+  if(extend&&!analysis)return;
+  if(!extend)clearAnalysis();
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.AudioContext){
-    $('keyDetectionStatus').textContent='Microfone indisponível neste navegador. Tente abrir o app em localhost ou HTTPS.';
-    $('startKeyDetection').disabled=false;return;
+    $('keyDetectionStatus').textContent='Microfone indisponível. Use localhost ou HTTPS.';
+    return;
   }
-  let stream,context;
+  const request=++keyDetectionRequest;
+  const session={duration:extend?10000:20000,ticks:0};
+  keyDetection=session;
+  keyControls(true);
+  $('keyDetectionStatus').textContent='Solicitando acesso ao microfone…';
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
-    if(request!==keyDetectionRequest||state.view!=='reader'||!$('keyDetectionDialog').open){stream.getTracks().forEach(track=>track.stop());return;}
-    context=new AudioContext();
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false});
+    if(request!==keyDetectionRequest||!$('keyDetectionDialog').open||document.hidden){
+      stream.getTracks().forEach(track=>track.stop());
+      if(request===keyDetectionRequest)stopKeyDetection(true);
+      return;
+    }
+    session.stream=stream;
+    const context=session.context=new AudioContext();
     await context.resume();
-    if(request!==keyDetectionRequest||state.view!=='reader'||!$('keyDetectionDialog').open){stream.getTracks().forEach(track=>track.stop());await context.close();return;}
-    const source=context.createMediaStreamSource(stream);
-    const analyser=context.createAnalyser();analyser.fftSize=16384;analyser.smoothingTimeConstant=.35;
-    source.connect(analyser);
-    const spectrum=new Float32Array(analyser.frequencyBinCount);
-    const waveform=new Float32Array(analyser.fftSize);
-    const session={stream,context,analyser,spectrum,waveform,chroma:Array(12).fill(0),frames:0,ticks:0,lastPitch:null,stableFrames:0,timer:null};
-    keyDetection=session;
-    stream.getAudioTracks()[0].onended=()=>{if(keyDetection===session)stopKeyDetection(true);};
-    $('stopKeyDetection').disabled=false;
-    $('keyListeningBadge').textContent='ESCUTANDO';$('keyListeningBadge').classList.add('is-listening');
-    $('keyDetectionStatus').textContent='Ouvindo… cante a melodia ou toque acordes. Parada automática em 20 segundos.';
-    session.timer=setInterval(()=>{
-      analyser.getFloatTimeDomainData(waveform);
-      const pitch=detectPitch(waveform,context.sampleRate);
-      if(pitch&&pitch.clarity>=85){
-        session.stableFrames=pitch.pitch===session.lastPitch?session.stableFrames+1:1;
-        session.lastPitch=pitch.pitch;
-        if(session.stableFrames>=2){session.chroma[pitch.pitch]++;session.frames++;}
-      }else{
-        session.stableFrames=0;session.lastPitch=null;
-        analyser.getFloatFrequencyData(spectrum);
-        const frame=frameChroma(spectrum,context.sampleRate,analyser.fftSize);
-        if(frame){frame.forEach((value,index)=>session.chroma[index]+=value);session.frames++;}
-      }
-      session.ticks++;
-      updateKeyFeedback(session,pitch);
-      if(session.ticks%6===0)renderKeyResults(session);
-      if(session.ticks>=KEY_DETECTION_MAX_TICKS)stopKeyDetection(true);
-    },KEY_DETECTION_INTERVAL_MS);
-  }catch(error){
-    stream?.getTracks().forEach(track=>track.stop());
-    context?.close().catch(()=>{});
     if(request!==keyDetectionRequest)return;
-    $('startKeyDetection').disabled=false;
-    $('keyDetectionStatus').textContent=error.name==='NotAllowedError'?'Acesso ao microfone negado. Autorize o microfone no navegador e tente novamente.':'Não foi possível iniciar o microfone neste navegador.';
+    const analyser=session.analyser=context.createAnalyser();
+    analyser.fftSize=context.sampleRate>60000?32768:16384;
+    analyser.smoothingTimeConstant=.15;
+    context.createMediaStreamSource(stream).connect(analyser);
+    session.spectrum=new Float32Array(analyser.frequencyBinCount);
+    session.waveform=new Float32Array(analyser.fftSize);
+    analysis??=createAnalysis();
+    Object.assign(analysis,{pending:null,previous:null,lastRoot:null,quiet:0});
+    session.started=performance.now();
+    stream.getAudioTracks()[0].onended=()=>{if(keyDetection===session)stopKeyDetection(true);};
+    $('keyListeningBadge').textContent='ESCUTANDO';
+    $('keyListeningBadge').classList.add('is-listening');
+    $('keyDetectionStatus').textContent='Analisando…';
+    session.timer=setInterval(()=>sampleAudio(session),KEY_DETECTION_INTERVAL_MS);
+    session.timeout=setTimeout(()=>{if(keyDetection===session)stopKeyDetection(true);},session.duration);
+  }catch(error){
+    if(request!==keyDetectionRequest)return;
+    stopKeyDetection();
+    $('keyDetectionStatus').textContent=error.name==='NotAllowedError'?'Autorize o microfone e tente novamente.':'Não foi possível iniciar o microfone.';
   }
 }
 function clearPlaylistMusicSearch(){$('playlistMusicSearch').value='';$('playlistSearchResults').scrollTop=0;state.selectedSearchMusicId=null;}
 function show(view) {
   const leavingDraft=['editor','reader'].includes(state.view)&&!['editor','reader'].includes(view);
   if(leavingDraft&&state.dirty&&!confirm('Descartar alterações não salvas?'))return false;
-  if(state.view==='reader'&&view!=='reader'&&$('keyDetectionDialog').open)$('keyDetectionDialog').close();
+  if(state.view==='reader'&&view!=='reader'){
+    if($('keyDetectionDialog').open)$('keyDetectionDialog').close();
+    clearAnalysis();
+  }
   if(leavingDraft){
     const saved=state.musics.find(music=>music.id===state.draft?.id);
     if(!saved){state.draft=null;state.activePlaylistId=null;state.previousView='library';}
@@ -464,10 +489,7 @@ function openPlaylistItem(index){
 }
 function editMusic(id,destination='editor',preserveReaderMode=false,sourceView='library') {
   if(state.view==='editor' && state.dirty && !confirm('Descartar alterações não salvas?'))return;
-  stopKeyDetection();
-  $('keyDetectionResults').replaceChildren();
-  $('keyDetectionStatus').textContent='O resultado é aproximado, especialmente com melodia ou ruído.';
-  resetKeyFeedback();
+  clearAnalysis();
   const source=state.musics.find(music=>music.id===id);
   state.draft=source?clone(source):newMusic();
   state.detectedReadingKey=null;
@@ -1057,11 +1079,15 @@ function bind(){
   enableHoldDrag($('playlistItems'),'.playlist-item',reorderPlaylistItems);
   $('saveMusic').onclick=persistDraft;$('shareMusicSearch').oninput=()=>{$('shareMusicResults').scrollTop=0;renderShareMusicList();};
   for(const id of ['titleInput','artistInput','genresInput','tagsInput','bpmInput','favoriteInput','keyInput'])$(id).onchange=()=>{markDirty();if(id==='keyInput'){collectFields();updateKey();renderSingerKeys();renderSections();}};
-  $('startKeyDetection').onclick=startKeyDetection;
+  $('startKeyDetection').onclick=()=>startKeyDetection();
+  $('extendKeyDetection').onclick=()=>startKeyDetection(true);
   $('stopKeyDetection').onclick=()=>stopKeyDetection(true);
   $('readerDetectKey').onclick=()=>$('keyDetectionDialog').showModal();
   $('closeKeyDetection').onclick=()=>$('keyDetectionDialog').close();
-  $('keyDetectionDialog').onclose=()=>stopKeyDetection();
+  $('keyDetectionDialog').onclose=()=>{
+    if(keyDetection&&!$('keyDetectionDialog').open)stopKeyDetection(true);
+  };
+  $('keyDetectionDialog').addEventListener('keydown',event=>event.stopPropagation());
   $('addSingerKey').onclick=()=>{const name=$('singerNameInput').value.trim().replace(/\s+/g,' '),key=$('singerKeyInput').value;
     const error=!name?'Informe o nome do cantor.':!$('keyInput').value?'Defina o tom original da música primeiro.':state.draft.singerKeys.some(entry=>normalize(entry.name)===normalize(name))?'Este cantor já tem um tom nesta música.':'';
     $('singerKeyError').textContent=error;if(error){$('singerNameInput').focus();return;}
@@ -1097,7 +1123,7 @@ function bind(){
   window.addEventListener('scroll',()=>{if(state.view==='reader'&&state.readerLayout==='scroll'&&state.readerMode==='page')updateTransport();},{passive:true});
   document.addEventListener('fullscreenchange',()=>{if(state.view==='reader')renderReader();});
   window.addEventListener('beforeunload',event=>{if(state.dirty){event.preventDefault();event.returnValue='';}});
-  window.addEventListener('pagehide',()=>stopKeyDetection());
+  window.addEventListener('pagehide',clearAnalysis);
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&keyDetection)stopKeyDetection(true);});
 }
 
