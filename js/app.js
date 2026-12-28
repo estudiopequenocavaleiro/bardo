@@ -219,7 +219,7 @@ function show(view) {
   if(view==='library') renderLibrary();
   if(view==='playlists') renderPlaylists();
   if(view==='reader') renderReader();
-  if(view==='settings') renderShareMusicList();
+  if(view==='settings'){renderShareMusicList();updatePersistence();}
   return true;
 }
 function markDirty() { state.dirty=true; status('Alterações não salvas'); }
@@ -1035,6 +1035,43 @@ function validBackup(data){
   return data;
 }
 function updateBackupDate(){ $('lastBackup').textContent=state.settings.lastBackup?`Última exportação: ${new Date(state.settings.lastBackup).toLocaleString('pt-BR')}`:'Nenhum backup exportado neste navegador.'; }
+let checkingPersistence=false;
+async function updatePersistence(action='check'){
+  if(checkingPersistence)return;
+  const label=$('persistenceStatus'),button=$('requestPersistence');
+  const marker='bardo-persistence-requested-v1';
+  checkingPersistence=true;
+  button.disabled=true;
+  try{
+    const storage=navigator.storage;
+    const canRequest=typeof storage?.persist==='function';
+    const canCheck=typeof storage?.persisted==='function';
+    if(!canRequest&&!canCheck){
+      label.textContent='Armazenamento persistente indisponível neste navegador.';
+      button.hidden=true;
+      return;
+    }
+    let active;
+    if(action!=='manual'&&canCheck)active=await storage.persisted();
+    // Keep the one-time request local to this browser, outside exported backups.
+    if(canRequest&&(action==='manual'||(action==='first'&&!active&&!localStorage.getItem(marker)))){
+      if(action==='first')localStorage.setItem(marker,'1');
+      label.textContent='Solicitando armazenamento persistente…';
+      active=await storage.persist();
+    }
+    label.textContent=active===true?'Armazenamento persistente ativo':
+      active===false?'Armazenamento persistente inativo':'Não foi possível verificar o armazenamento persistente.';
+    label.classList.toggle('is-active',active===true);
+    button.hidden=active===true||!canRequest;
+  }catch{
+    label.textContent='Não foi possível confirmar a proteção. Verifique as permissões do navegador.';
+    label.classList.remove('is-active');
+    button.hidden=typeof navigator.storage?.persist!=='function';
+  }finally{
+    checkingPersistence=false;
+    button.disabled=false;
+  }
+}
 function bind(){
   for(const name of noteNames){const bar=el('div','key-note-bar');bar.append(el('span','key-note-bar-fill'),el('small','',name));$('keyNoteBars').append(bar);}
   resetKeyFeedback();
@@ -1117,7 +1154,10 @@ function bind(){
   $('applyBackup').onclick=async()=>{if(!state.backup)return;try{await pendingPlaylistPreferenceSave.catch(()=>{});if($('replaceAll').checked){if(!confirm('Substituir TODOS os dados locais? Esta ação não pode ser desfeita sem backup.'))return;await replaceData(state.backup.data.musics,state.backup.data.settings,state.backup.data.playlists);state.settings=state.backup.data.settings;state.readerLayout=state.settings.readerLayout==='scroll'?'scroll':'pages';setLibraryLayout(state.settings.libraryLayout);setTheme(state.settings.theme||'dark');}else await mergeData(state.backup.data.musics,state.backup.data.playlists,$('duplicateChoice').value==='replace');await refresh();updateBackupDate();$('backupDialog').close();state.dirty=false;status('Backup importado');show('library');}catch(error){status('Erro na importação: '+error.message,true);alert('Importação não concluída: '+error.message);}};
   $('themeToggle').onclick=()=>{$('themeSelect').value=state.settings.theme==='dark'?'light':'dark';$('themeSelect').dispatchEvent(new Event('change'));};
   $('themeSelect').onchange=async()=>{setTheme($('themeSelect').value);try{await setSetting('theme',state.settings.theme);}catch(error){status(error.message,true);}};
-  $('requestPersistence').onclick=async()=>{const result=await navigator.storage?.persist?.();$('persistenceStatus').textContent=result?'Armazenamento persistente concedido.':'O navegador não concedeu armazenamento persistente.';};
+  $('requestPersistence').onclick=()=>updatePersistence('manual');
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&state.view==='settings')updatePersistence();
+  });
   window.addEventListener('keydown',event=>{if(state.view==='editor'&&event.ctrlKey&&event.key.toLowerCase()==='z'&&event.target.tagName!=='INPUT'&&event.target.tagName!=='TEXTAREA'){event.preventDefault();if(state.undo.length){state.redo.push(clone(state.draft.sections));state.draft.sections=state.undo.pop();markDirty();renderSections();}}else if(state.view==='editor'&&event.ctrlKey&&event.key.toLowerCase()==='y'){event.preventDefault();if(state.redo.length){state.undo.push(clone(state.draft.sections));state.draft.sections=state.redo.pop();markDirty();renderSections();}}else if(state.view==='reader'&&!['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)&&!event.ctrlKey&&!event.altKey&&!event.metaKey){if(['ArrowRight','PageDown'].includes(event.key)){event.preventDefault();transportAction(1);}else if(['ArrowLeft','PageUp'].includes(event.key)){event.preventDefault();transportAction(-1);}else if(event.key.toLowerCase()==='m'||(event.key===' '&&event.target.tagName!=='BUTTON')){event.preventDefault();cycleReaderMode();}}});
   window.addEventListener('resize',()=>{if(state.view==='reader')renderReader();});
   window.addEventListener('scroll',()=>{if(state.view==='reader'&&state.readerLayout==='scroll'&&state.readerMode==='page')updateTransport();},{passive:true});
@@ -1129,4 +1169,5 @@ function bind(){
 
 async function start(){bind();try{await openDatabase();state.settings.theme=await getSetting('theme')||'dark';state.settings.lastBackup=await getSetting('lastBackup');state.readerLayout=await getSetting('readerLayout')==='scroll'?'scroll':'pages';state.settings.readerLayout=state.readerLayout;setLibraryLayout(await getSetting('libraryLayout'));setTheme(state.settings.theme);updateBackupDate();await refresh();status('Dados locais carregados');}catch(error){status('Falha ao abrir IndexedDB: '+error.message,true);alert('O armazenamento local não está disponível neste navegador.');}}
 start();
+updatePersistence('first');
 })();

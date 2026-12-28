@@ -59,6 +59,12 @@ body[data-view="editor"] .topbar,body[data-view="reader"] .topbar{display:none}b
 @media(max-width:600px){.playlist-main-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.playlist-main-actions .primary{grid-column:1/-1;min-height:58px}.playlist-main-actions button{min-height:50px}.playlist-detail-head{display:block}}
 
 .app-signature{border-top:1px solid var(--line);padding:20px 8px 28px;text-align:center;color:var(--muted);font-size:.85rem}.app-signature strong{color:var(--text)}
+#persistenceStatus{font-weight:700}
+#persistenceStatus.is-active,.app-signature a{color:var(--accent)}
+.backup-reminder{border-top:1px solid var(--line);padding-top:16px;margin:20px 0 0;font-size:.9rem}
+.backup-reminder strong{display:block;margin-bottom:5px}
+.app-signature p{max-width:52ch;margin:12px auto}
+.app-signature a{display:inline-block;font-weight:700;text-underline-offset:4px;padding:8px 0}
 .playlist-intro{margin:-12px 0 20px}
 @media(max-width:850px){.playlist-intro{margin:-4px 0 18px}}
 
